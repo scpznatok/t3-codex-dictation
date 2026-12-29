@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.svg" width="80" alt="">
-  <h1>Codex Dictation for T3 Code</h1>
-  <p>Dictate into the T3 Code composer with your existing ChatGPT sign-in through Codex.<br>No separate API key required.</p>
+  <h1>Codex Dictation for T3 Code on Windows</h1>
+  <p><strong>Windows x64 only</strong><br>Dictate in T3 Code using your existing Codex sign-in, with no separate API key</p>
   <p>
     <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1769aa">
     <img alt="T3 Code 0.1.18" src="https://img.shields.io/badge/T3_Code-0.1.18-5944db">
