@@ -51,6 +51,8 @@ jobs:
         run: |
           npm run build
           if ($LASTEXITCODE) { throw 'Build failed' }
+          # The test loads the .NET Framework installer in Windows PowerShell 5.1.
+          $env:PSModulePath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\Modules"
           npm run test:installer
       - name: Test Voice in Chromium with simulated accounts
         run: |
