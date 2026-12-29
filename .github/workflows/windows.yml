@@ -1,0 +1,112 @@
+name: Windows installer
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build and attest the original v1.0.0 source without moving its tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      T3_CODE_DIR: ${{ github.workspace }}\vendor\t3code
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.rebuild && '7a44fca31b5b43c8ab8c9fe7747d3d857905a414' || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - name: Unit tests
+        run: npm test
+      - name: Verify and extract T3 Code 0.1.18 x64
+        run: |
+          $url = 'https://github.com/pingdotgg/t3code/releases/download/v0.1.18/T3-Code-0.1.18-x64.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'upstream.exe'
+          curl.exe -fsSL --retry 3 $url -o $installer
+          if ($LASTEXITCODE -or (Get-FileHash $installer).Hash -ne 'e1081e9bf16df07e0db2b3bd590081a57af90f6439c8d815442aaf3059ef9397') {
+            throw 'Unexpected upstream installer'
+          }
+          7z e $installer "-o$env:RUNNER_TEMP" app-64.7z -r
+          if ($LASTEXITCODE) { throw 'Cannot extract desktop archive' }
+          7z x "$env:RUNNER_TEMP\app-64.7z" "-o$env:T3_CODE_DIR"
+          if ($LASTEXITCODE) { throw 'Cannot extract desktop files' }
+      - name: Build and test installation and restore
+        run: |
+          npm run build
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          npm run test:installer
+      - name: Test Voice in Chromium with simulated accounts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+          npx --no-install playwright install chromium
+          if ($LASTEXITCODE) { throw 'Chromium installation failed' }
+          npm run test:smoke
+      - name: Prepare release files
+        run: |
+          Rename-Item -LiteralPath 'dist\Codex Dictation Setup.exe' -NewName 'Codex-Dictation-Setup.exe'
+          Get-Content LICENSE,THIRD_PARTY_NOTICES.md | Set-Content dist/NOTICES.txt -Encoding utf8
+          $hash = (Get-FileHash dist/Codex-Dictation-Setup.exe).Hash.ToLowerInvariant()
+          "Source commit: $(git rev-parse HEAD)" >> $env:GITHUB_STEP_SUMMARY
+          "Installer SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-x64
+          path: |
+            dist/Codex-Dictation-Setup.exe
+            dist/NOTICES.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  provenance:
+    needs: build
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (inputs.rebuild && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-x64
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: Codex-Dictation-Setup.exe
+
+  release:
+    needs: provenance
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-x64
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          hash=$(sha256sum Codex-Dictation-Setup.exe | cut -d' ' -f1)
+          printf 'Windows x64 only\n\n[Build and tests](%s/%s/actions/runs/%s)\n\nInstaller SHA-256\n\n`%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$hash" > notes.md
+          gh release create "$GITHUB_REF_NAME" Codex-Dictation-Setup.exe NOTICES.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "Codex Dictation $GITHUB_REF_NAME for Windows x64" --notes-file notes.md --generate-notes
