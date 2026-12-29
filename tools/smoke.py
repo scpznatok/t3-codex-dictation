@@ -9,6 +9,9 @@ from pathlib import Path
 from asar import archive, digest, expected, root
 from bundle import build
 
+if os.environ.get("T3_CANDIDATE_SHA256"):
+    expected = os.environ["T3_CANDIDATE_SHA256"]
+
 
 @contextmanager
 def trial():
@@ -38,7 +41,7 @@ def run_trial(offline: bool):
         )
         if digest(out.read_bytes()) != expected:
             raise RuntimeError("Source mismatch")
-        patched = build(offline=offline)
+        patched = build(offline=offline, checksum=expected)
         stage = resources / "stage.tmp"
         stage.write_bytes(patched)
         os.replace(stage, out)

@@ -2,9 +2,6 @@ from asar import root
 
 BASE = "apps/server/dist/"
 ASSETS = BASE + "client/assets/"
-VOICE = ASSETS + "_chat.settings.voice--Uqj1x9e.js"
-CLIENT = ASSETS + "ownerWindow-yERPV0Qm.js"
-SETTINGS = BASE + "settings-BKXS4M28.mjs"
 SERVER = BASE + "server.mjs"
 
 
@@ -112,11 +109,31 @@ def backend(source):
     )
 
 
-def changes(read, *, offline=False):
+def locate(archive, directory, prefix, suffix, marker):
+    matches = [
+        directory + name
+        for name in archive.names(directory)
+        if name.startswith(prefix)
+        and name.endswith(suffix)
+        and marker in archive.read(directory + name)
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one {prefix} bundle, found {len(matches)}")
+    return matches[0]
+
+
+def changes(archive, *, offline=False):
+    read = archive.read
+    provider_list = b"[`openai`,`xai`,`openrouter`,`elevenlabs`]"
+    voice_path = locate(
+        archive, ASSETS, "_chat.settings.voice-", ".js", b"automaticLabel:"
+    )
+    client = locate(archive, ASSETS, "ownerWindow-", ".js", provider_list)
+    settings = locate(archive, BASE, "settings-", ".mjs", provider_list)
     for path, transform in [
-        (VOICE, voice),
-        (CLIENT, contracts),
-        (SETTINGS, contracts),
+        (voice_path, voice),
+        (client, contracts),
+        (settings, contracts),
         (SERVER, backend),
     ]:
         yield path, transform(read(path).decode()).encode()

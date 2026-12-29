@@ -5,6 +5,14 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
+  workflow_call:
+    inputs:
+      candidate:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       rebuild:
@@ -34,7 +42,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Unit tests
-        run: npm test
+        run: |
+          npm test
+          if ($LASTEXITCODE) { throw 'Node tests failed' }
+          python -m unittest discover -s tests
       - name: Verify and extract T3 Code 0.1.18 x64
         run: |
           $url = 'https://github.com/pingdotgg/t3code/releases/download/v0.1.18/T3-Code-0.1.18-x64.exe'
@@ -47,19 +58,65 @@ jobs:
           if ($LASTEXITCODE) { throw 'Cannot extract desktop archive' }
           7z x "$env:RUNNER_TEMP\app-64.7z" "-o$env:T3_CODE_DIR"
           if ($LASTEXITCODE) { throw 'Cannot extract desktop files' }
+      - name: Verify and extract candidate
+        if: inputs.candidate != ''
+        env:
+          VERSION: ${{ inputs.candidate }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          if ($env:VERSION -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$' -or $env:DIGEST -notmatch '^[a-f0-9]{64}$') {
+            throw 'Missing or invalid x64 installer metadata'
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'candidate'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $file = Join-Path $dir 't3.exe'
+          $url = "https://github.com/pingdotgg/t3code/releases/download/v$env:VERSION/T3-Code-$env:VERSION-x64.exe"
+          curl.exe -fsSL --retry 3 $url -o $file
+          if ($LASTEXITCODE -or (Get-FileHash $file).Hash -ne $env:DIGEST) { throw 'Invalid candidate checksum' }
+          7z e $file "-o$dir" app-64.7z -r
+          if ($LASTEXITCODE) { throw 'Candidate archive not found' }
+          7z x "$dir/app-64.7z" "-o$dir/app"
+          if ($LASTEXITCODE) { throw 'Candidate extraction failed' }
+          $hash = (Get-FileHash "$dir/app/resources/server.asar").Hash.ToLowerInvariant()
+          "T3_CANDIDATE_DIR=$dir/app" >> $env:GITHUB_ENV
+          "T3_CANDIDATE_VERSION=$env:VERSION" >> $env:GITHUB_ENV
+          "T3_CANDIDATE_SHA256=$hash" >> $env:GITHUB_ENV
+      - name: Fetch previous release source for upgrade testing
+        if: ${{ !inputs.rebuild }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 7a44fca31b5b43c8ab8c9fe7747d3d857905a414
+          path: build/previous
+          persist-credentials: false
       - name: Build and test installation and restore
         run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:DICTATION_VERSION = $env:GITHUB_REF_NAME.TrimStart('v') }
           npm run build
           if ($LASTEXITCODE) { throw 'Build failed' }
           # The test loads the .NET Framework installer in Windows PowerShell 5.1.
           $env:PSModulePath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\Modules"
-          npm run test:installer
+          if (Test-Path build/previous/tools/bundle.py) {
+            python -c "import sys,pathlib;sys.path.insert(0,'build/previous/tools');from bundle import build;pathlib.Path('build/old.asar').write_bytes(build(offline=False))"
+            if ($LASTEXITCODE) { throw 'Cannot prepare upgrade fixture' }
+            npm run test:installer -- -PreviousArchive "$PWD/build/old.asar"
+          } else {
+            npm run test:installer
+          }
+          if ($LASTEXITCODE) { throw 'Baseline installer tests failed' }
+          if ($env:T3_CANDIDATE_DIR) {
+            $env:T3_CODE_DIR = $env:T3_CANDIDATE_DIR
+            npm run test:installer
+            if ($LASTEXITCODE) { throw 'Candidate installer tests failed' }
+          }
       - name: Test Voice in Chromium with simulated accounts
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { throw 'Dependency installation failed' }
           npx --no-install playwright install chromium
           if ($LASTEXITCODE) { throw 'Chromium installation failed' }
+          if ($env:T3_CANDIDATE_DIR) {
+            $env:T3_CODE_DIR = $env:T3_CANDIDATE_DIR
+          }
           npm run test:smoke
       - name: Prepare release files
         run: |
@@ -79,7 +136,7 @@ jobs:
 
   provenance:
     needs: build
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || (inputs.rebuild && github.ref == 'refs/heads/main')
+    if: inputs.candidate != '' || (github.event_name == 'push' && github.ref_type == 'tag') || (inputs.rebuild && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -104,11 +161,11 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: windows-x64
-      - name: Publish a new version
+      - name: Prepare a draft for manual approval
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           hash=$(sha256sum Codex-Dictation-Setup.exe | cut -d' ' -f1)
-          printf 'Windows x64 only\n\n[Build and tests](%s/%s/actions/runs/%s)\n\nInstaller SHA-256\n\n`%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$hash" > notes.md
-          gh release create "$GITHUB_REF_NAME" Codex-Dictation-Setup.exe NOTICES.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "Codex Dictation $GITHUB_REF_NAME for Windows x64" --notes-file notes.md --generate-notes
+          printf 'Windows x64 only\n\n[Build and tests](%s/%s/actions/runs/%s) | [Code signing policy](https://github.com/scpznatok/t3-codex-dictation/blob/main/SIGNING.md)\n\nInstaller SHA-256\n\n`%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$hash" > notes.md
+          gh release create "$GITHUB_REF_NAME" Codex-Dictation-Setup.exe NOTICES.txt --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Codex Dictation $GITHUB_REF_NAME for Windows x64" --notes-file notes.md --generate-notes

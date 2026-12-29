@@ -97,7 +97,8 @@ sealed class Setup {
         action.IsEnabled = false;
         action.Content = T("Install", "Встановити");
         try {
-            operation = Installer.Detect(folder.Text);
+            Target target;
+            operation = Installer.Inspect(folder.Text, out target);
             switch (operation) {
                 case Operation.Update:
                     action.Content = T("Update", "Оновити");
@@ -108,7 +109,7 @@ sealed class Setup {
                     status.Text = T("Codex Dictation is installed", "Codex Dictation встановлено");
                     break;
                 default:
-                    status.Text = T("T3 Code 0.1.18 found", "Знайдено T3 Code 0.1.18");
+                    status.Text = T("T3 Code " + target.Version + " found", "Знайдено T3 Code " + target.Version) + T("\nSetup backs up and modifies server.asar", "\nІнсталятор збереже копію server.asar і змінить цей файл");
                     break;
             }
             action.IsEnabled = true;

@@ -23,6 +23,12 @@ class Archive:
         self.tree = json.loads(source[16 : 16 + json_size])
         self.payload = bytearray(source[8 + header_size :])
 
+    def names(self, directory):
+        node = self.tree
+        for name in directory.strip("/").split("/"):
+            node = node["files"][name]
+        return node["files"].keys()
+
     def read(self, path: str) -> bytes:
         node = self.tree
         for name in path.split("/"):

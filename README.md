@@ -64,7 +64,20 @@ Use the key icon beside the provider to switch accounts. The choice applies acro
 | Remove the add-on | Select another transcription provider first. Quit T3 Code, reopen the installer for the installed patch, then choose **Uninstall** |
 | Update T3 Code | Remove the add-on first. Check that the new desktop build is supported before reinstalling |
 
-Uninstall restores the original archive. It leaves local Codex sessions and the saved account choice on disk.
+For additional T3 Code builds, backup filenames include the desktop version. Uninstall restores the original archive. It leaves local Codex sessions and the saved account choice on disk.
+
+## Compatibility
+
+| T3 Code desktop | Windows x64 | Status |
+| --- | --- | --- |
+| 0.1.18 | Official installer | Supported |
+| Other versions | Pending verification | Do not force installation |
+
+[Compatibility checks](https://github.com/scpznatok/t3-codex-dictation/actions/workflows/compatibility.yml) look for a new stable T3 Code release hourly. A successful check prepares a private draft for review. A failed build opens one issue per version. A maintainer can rerun the check manually after a fix. A renamed bundle is accepted only if the expected content matches uniquely.
+
+A T3 Code update may overwrite the patch. Remove the add-on before upgrading when possible. Once your version is supported, run the matching setup again. Never restore a backup from a different T3 Code version.
+
+[Code signing policy](SIGNING.md) | [Privacy](SIGNING.md#privacy)
 
 ## Verify a download
 
@@ -76,7 +89,7 @@ gh attestation verify .\Codex-Dictation-Setup.exe --repo scpznatok/t3-codex-dict
 
 The [Windows workflow](.github/workflows/windows.yml) checks the official T3 Code download against a pinned SHA-256, builds the installer, tests installation and removal, then exercises Voice with simulated accounts. Release builds receive a GitHub attestation. Windows may still display a warning because the installer has no Authenticode signature.
 
-For v1.0.0, the workflow on `main` checks out the original [release commit](https://github.com/scpznatok/t3-codex-dictation/commit/7a44fca31b5b43c8ab8c9fe7747d3d857905a414). Subsequent releases build directly from the pushed version tag.
+For v1.0.0, the workflow on `main` checks out the original [release commit](https://github.com/scpznatok/t3-codex-dictation/commit/7a44fca31b5b43c8ab8c9fe7747d3d857905a414). Tagged builds use the source at that tag. Compatibility drafts use the workflow commit and the verified upstream installer identified in the draft.
 
 ## Build from source
 
