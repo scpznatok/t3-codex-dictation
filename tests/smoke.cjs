@@ -3,7 +3,9 @@ const fs = require("fs"),
   { spawn } = require("child_process"),
   net = require("net");
 const { chromium } = require("playwright");
-const base = fs.mkdtempSync(path.join(path.dirname(process.argv[2]), "profile-"));
+const base = fs.mkdtempSync(
+  path.join(path.dirname(process.argv[2]), "profile-"),
+);
 fs.mkdirSync("build", { recursive: true });
 const env = {};
 for (const k of [
@@ -42,7 +44,10 @@ Object.assign(env, {
   const port = sock.address().port;
   await new Promise((resolve) => sock.close(resolve));
   const url = "http://127.0.0.1:" + port;
-  const exe = path.resolve(process.env.T3_CODE_DIR || "vendor/t3code", "T3 Code (Beta).exe");
+  const exe = path.resolve(
+    process.env.T3_CODE_DIR || "vendor/t3code",
+    "T3 Code (Beta).exe",
+  );
   const entry = path.join(process.argv[2], "apps/server/dist/bin.mjs");
   const mode = process.argv[3];
   const patched = mode !== "clean";
@@ -154,7 +159,10 @@ Object.assign(env, {
         throw Error("Missing " + text);
     }
     if (patched)
-      await page.screenshot({ path: "build/voice.png", animations: "disabled" });
+      await page.screenshot({
+        path: "build/voice.png",
+        animations: "disabled",
+      });
     if (patched) {
       await page.emulateMedia({ colorScheme: "light" });
       await page.screenshot({
@@ -183,6 +191,27 @@ Object.assign(env, {
         .waitFor({ timeout: 3000 });
       if (fixture) {
         const picker = page.locator("dialog select");
+        const signIn = page.getByRole("button", {
+          name: /Sign in with another account/,
+        });
+        const overlay = page.getByRole("dialog", {
+          name: "Continue in your browser",
+        });
+        for (const viaKey of [false, true]) {
+          await signIn.click();
+          await overlay.waitFor();
+          if (viaKey) await page.keyboard.press("Escape");
+          else {
+            await page.screenshot({
+              path: "build/login.png",
+              clip: { x: 400, y: 240, width: 500, height: 440 },
+            });
+            await overlay.getByRole("button", { name: "Cancel" }).click();
+          }
+          await overlay.waitFor({ state: "hidden" });
+          await signIn.waitFor({ state: "visible" });
+        }
+        console.log("Browser login cancelled and retried");
         await picker.selectOption({ label: "Codex CLI" });
         await page.getByRole("button", { name: "Switch to Ukrainian" }).click();
         await page
@@ -190,9 +219,15 @@ Object.assign(env, {
             name: "\u0412\u0438\u0431\u0440\u0430\u0442\u0438 \u0430\u043a\u0430\u0443\u043d\u0442",
           })
           .waitFor({ timeout: 3000 });
-        await page.screenshot({ path: "build/setup-uk.png", animations: "disabled" });
+        await page.screenshot({
+          path: "build/setup-uk.png",
+          animations: "disabled",
+        });
         await page.getByText("English", { exact: true }).last().click();
-        await page.screenshot({ path: "build/setup.png", animations: "disabled" });
+        await page.screenshot({
+          path: "build/setup.png",
+          animations: "disabled",
+        });
         await page.getByRole("button", { name: action }).click();
         await page
           .getByRole("combobox")

@@ -16,6 +16,14 @@ test("desktop profile selection, isolation and account changes", async (t) => {
   const status = async () =>
     JSON.parse((await accountStatus(local)).dictationProfiles);
   assert.deepEqual((await status()).accounts, []);
+  for (const attempt of [1, 2]) {
+    const id = "12345678-1234-4123-8123-12345678900" + attempt;
+    const pending = configure(local, "login:" + id);
+    const remote = assert.rejects(configure("remote", "cancel:" + id), /Unavailable/);
+    const stale = assert.rejects(configure(local, "cancel:stale"), /Unknown login/);
+    await configure(local, "cancel:" + id);
+    await Promise.all([pending, remote, stale]);
+  }
   async function create(name, id) {
     const dir = join(home, ".codex-t3", name);
     await mkdir(dir, { recursive: true });

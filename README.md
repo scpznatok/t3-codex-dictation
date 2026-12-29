@@ -26,9 +26,9 @@ Codex Dictation adds a provider to the existing **Transcribe with** menu. Use th
 
 You need the supported **T3 Code 0.1.18 Windows x64** desktop build and a ChatGPT account signed in through Codex. The installer checks the application files against known hashes. Other builds are unsupported even if the version number matches.
 
-1. [Build the installer](#build-from-source) or use a matching setup executable if one is available under [Releases](https://github.com/scpznatok/t3-codex-dictation/releases)
+1. [Download the Windows x64 installer](https://github.com/scpznatok/t3-codex-dictation/releases/latest/download/Codex-Dictation-Setup.exe) or [build it from source](#build-from-source)
 2. Quit T3 Code completely, including its system tray process
-3. Run `Codex Dictation Setup.exe` and check the folder. The default is `%LOCALAPPDATA%\Programs\t3code`
+3. Run the downloaded installer and check the folder. The default is `%LOCALAPPDATA%\Programs\t3code`
 4. Click **Install**, then **Close** and start T3 Code normally
 
 The installer replaces `resources\server.asar` and saves the original alongside it as `server.asar.codex-dictation.original`. Keep that backup for updates and removal.
@@ -41,6 +41,8 @@ The installer replaces `resources\server.asar` and saves the original alongside 
 4. Open a chat, click the microphone, speak, then stop recording
 
 Use the key icon beside the provider to switch accounts. The choice applies across chats on this computer. Matching profiles use the names from **Settings > Providers**.
+
+**Changed your mind during sign-in?** Click **Cancel** or press **Esc** in the browser sign-in prompt. This stops the pending sign-in and returns you to the account picker. Closing the browser tab alone does not cancel the request.
 
 **Language** is automatic for speech. The installer and account picker each have an English/Ukrainian interface switch. Changing the interface language has no effect on recognition.
 

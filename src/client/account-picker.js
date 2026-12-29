@@ -21,7 +21,10 @@ const messages = {
     "Reopen Voice to try loading your accounts again",
     "Відкрий Voice ще раз, щоб завантажити акаунти",
   ],
-  login: ["Finish signing in through your browser", "Заверши вхід у браузері"],
+  cancelError: [
+    "Couldn’t cancel sign-in, try again",
+    "Не вдалося скасувати вхід, спробуй ще раз",
+  ],
   saving: ["Saving", "Зберігаємо"],
   loginError: [
     "Couldn’t sign in with Codex CLI 0.180.0",
@@ -46,6 +49,8 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
     const [choice, choose] = React.useState("");
     const [message, setMessage] = React.useState("loading");
     const [busy, setBusy] = React.useState(false);
+    const [login, setLogin] = React.useState(null);
+    const overlay = React.useRef(null);
     const [local, setLocal] = React.useState(false);
     async function refresh() {
       const result = await load(connection);
@@ -65,13 +70,36 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
       refresh().catch(() => setMessage("load"));
       return () => dialog.close();
     }, []);
-    async function apply(id) {
-      setBusy(true);
-      setMessage(id === "login" ? "login" : "saving");
+    React.useEffect(() => {
+      if (!login) return;
+      const dialog = overlay.current;
+      dialog.showModal();
+      return () => dialog.close();
+    }, [login]);
+
+    async function cancelLogin() {
+      if (login.cancelled) return;
+      login.cancelled = true;
       try {
-        await save(connection, id);
-        if (id === "login") {
-          await refresh();
+        await save(connection, "cancel:" + login.id);
+      } catch {
+        if (!login.finished) {
+          login.cancelled = false;
+          setMessage("cancelError");
+        }
+      }
+    }
+
+    async function apply(id) {
+      const attempt = id === "login" ? { id: crypto.randomUUID() } : null;
+      setLogin(attempt);
+      setBusy(true);
+      setMessage(attempt ? "" : "saving");
+      try {
+        await save(connection, attempt ? "login:" + attempt.id : id);
+        if (attempt) {
+          if (!attempt.cancelled) await refresh();
+          else setMessage("");
           return;
         }
         select({
@@ -83,6 +111,8 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
       } catch {
         setMessage(id === "login" ? "loginError" : "failed");
       } finally {
+        if (attempt) attempt.finished = true;
+        setLogin(null);
         setBusy(false);
       }
     }
@@ -189,7 +219,57 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
               "+ Увійти в інший акаунт",
             ),
           }),
-        message &&
+        login &&
+          jsxs("dialog", {
+            ref: overlay,
+            "aria-labelledby": "login-heading",
+            className: "bg-background text-foreground rounded-xl",
+            style: {
+              margin: "auto",
+              width: 330,
+              maxWidth: "88vw",
+              padding: 24,
+              textAlign: "center",
+              border: "1px solid #8978e6",
+              boxShadow: "0 0 0 100vmax #000a",
+            },
+            onCancel: (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              cancelLogin();
+            },
+            children: [
+              jsx("div", {
+                style: { display: "flex", justifyContent: "center" },
+                children: dictationIcon(runtime, 38),
+              }),
+              jsx("h3", {
+                id: "login-heading",
+                style: { fontWeight: 600, fontSize: 18, margin: "14px 0 6px" },
+                children: tr("Continue in your browser", "Увійди у браузері"),
+              }),
+              jsx("p", {
+                role: "status",
+                className: "text-muted-foreground",
+                style: { fontSize: 13, lineHeight: 1.5, marginBottom: 18 },
+                children:
+                  message === "cancelError"
+                    ? tr(...messages.cancelError)
+                    : tr(
+                        "After you sign in to ChatGPT, return here to choose your account",
+                        "Після входу в ChatGPT повернися сюди й вибери акаунт",
+                      ),
+              }),
+              jsx("button", {
+                className: "rounded-md border",
+                style: { padding: "7px 20px" },
+                onClick: cancelLogin,
+                children: tr("Cancel", "Скасувати"),
+              }),
+            ],
+          }),
+        !login &&
+          message &&
           jsx("p", {
             role: "status",
             style: { marginTop: 10 },

@@ -6,7 +6,7 @@ export async function transcribeDesktop(subject, wav, signal) {
   return "Offline WAV received";
 }
 console.info("VOICE_LAB_SERVER_018");
-let active;
+let active, login;
 export async function accountStatus() {
   return {
     "codex-dictation": !!active,
@@ -20,6 +20,18 @@ export async function accountStatus() {
   };
 }
 export async function configure(_, id) {
+  if (id.startsWith("login:")) {
+    if (login) throw Error("Already signing in");
+    await new Promise((resolve) => {
+      login = { id: id.slice(6), resolve };
+    });
+    login = undefined;
+    return;
+  }
+  if (login && id === "cancel:" + login.id) {
+    login.resolve();
+    return;
+  }
   if (!["first", "second"].includes(id)) throw Error("Invalid fixture");
   active = id;
 }

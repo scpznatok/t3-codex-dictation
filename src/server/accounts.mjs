@@ -15,6 +15,7 @@ const state = join(process.env.LOCALAPPDATA || user, "CodexDictation");
 const selection = join(state, "selection.json");
 const cliRoot = join(user, ".t3", "tools", "codex", "0.180.0", "bin");
 const cli = join(cliRoot, "codex.exe");
+let login;
 let configuring = false;
 let uploading = 0;
 
@@ -106,23 +107,33 @@ export async function accountStatus(subject) {
 }
 
 export async function configure(subject, id) {
-  if (subject !== "desktop-bootstrap" || configuring || uploading)
-    throw Error("Unavailable");
+  if (subject !== "desktop-bootstrap") throw Error("Unavailable");
+  if (id?.startsWith("cancel:")) {
+    if (login?.id !== id.slice(7)) throw Error("Unknown login");
+    login.controller.abort();
+    return;
+  }
+  if (configuring || uploading) throw Error("Unavailable");
   configuring = true;
+  if (/^login:[a-f0-9-]{36}$/.test(id))
+    login = { id: id.slice(6), controller: new AbortController() };
   try {
     await mkdir(state, { recursive: true });
-    if (id === "login") {
+    if (login) {
+      const { signal } = login.controller;
       const home = join(state, "login");
       await mkdir(home, { recursive: true });
       const hash = createHash("sha256")
-        .update(await readFile(cli))
+        .update(await readFile(cli, { signal }))
         .digest("hex");
       if (
         hash !==
         "1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2"
       )
         throw Error("Unsupported CLI");
+      signal.throwIfAborted();
       await promisify(execFile)(cli, ["login"], {
+        signal,
         cwd: home,
         windowsHide: true,
         timeout: 120000,
@@ -139,7 +150,10 @@ export async function configure(subject, id) {
       mode: 0o600,
     });
     await rename(temp, selection);
+  } catch (error) {
+    if (!login?.controller.signal.aborted || error.name !== "AbortError") throw error;
   } finally {
+    login = undefined;
     configuring = false;
   }
 }
