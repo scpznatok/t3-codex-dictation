@@ -3,7 +3,9 @@
   <h1>Codex Dictation for T3 Code on Windows</h1>
   <p><strong>Windows x64 only</strong><br>Dictate in T3 Code using your existing Codex sign-in, with no separate API key</p>
   <p>
-    <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1769aa">
+    <a href="https://github.com/scpznatok/t3-codex-dictation/releases/latest/download/Codex-Dictation-Setup.exe"><img src="assets/download.svg" width="320" alt="Download the latest version for Windows x64"></a>
+  </p>
+  <p>
     <img alt="T3 Code 0.1.18" src="https://img.shields.io/badge/T3_Code-0.1.18-5944db">
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-238663"></a>
   </p>

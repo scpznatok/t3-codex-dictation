@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="56" viewBox="0 0 320 56" role="img" aria-label="Download latest version for Windows x64">
+  <rect width="320" height="56" rx="12" fill="#5741d8"/>
+  <path d="M29 16v16m-7-7 7 7 7-7M19 34v5h20v-5" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="54" y="34" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="600">Download latest</text>
+  <path d="M198 14v28" stroke="white" stroke-opacity=".35"/>
+  <text x="259" y="33" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="14">Windows x64</text>
+</svg>
