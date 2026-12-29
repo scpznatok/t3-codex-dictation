@@ -7,6 +7,7 @@
   </p>
   <p>
     <img alt="T3 Code 0.1.18" src="https://img.shields.io/badge/T3_Code-0.1.18-5944db">
+    <a href="https://github.com/scpznatok/t3-codex-dictation/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/scpznatok/t3-codex-dictation/actions/workflows/windows.yml/badge.svg?branch=main&amp;event=push"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-238663"></a>
   </p>
   <p><a href="#install">Install</a> &nbsp; / &nbsp; <a href="#set-up-voice">Set up Voice</a> &nbsp; / &nbsp; <a href="#build-from-source">Build</a> &nbsp; / &nbsp; <a href="#troubleshooting">Troubleshooting</a></p>
@@ -64,6 +65,18 @@ Use the key icon beside the provider to switch accounts. The choice applies acro
 | Update T3 Code | Remove the add-on first. Check that the new desktop build is supported before reinstalling |
 
 Uninstall restores the original archive. It leaves local Codex sessions and the saved account choice on disk.
+
+## Verify a download
+
+Use [GitHub CLI](https://cli.github.com/) to check the downloaded file against the build attestation. From the folder containing the installer, run
+
+```powershell
+gh attestation verify .\Codex-Dictation-Setup.exe --repo scpznatok/t3-codex-dictation --deny-self-hosted-runners
+```
+
+The [Windows workflow](.github/workflows/windows.yml) checks the official T3 Code download against a pinned SHA-256, builds the installer, tests installation and removal, then exercises Voice with simulated accounts. Release builds receive a GitHub attestation. Windows may still display a warning because the installer has no Authenticode signature.
+
+For v1.0.0, the workflow on `main` checks out the original [release commit](https://github.com/scpznatok/t3-codex-dictation/commit/7a44fca31b5b43c8ab8c9fe7747d3d857905a414). Subsequent releases build directly from the pushed version tag.
 
 ## Build from source
 
