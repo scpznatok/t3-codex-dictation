@@ -1,0 +1,14 @@
+/build/
+/dist/
+/vendor/
+/node_modules/
+__pycache__/
+.ruff_cache/
+*.pyc
+*.asar
+*.exe
+*.wav
+.env*
+auth.json
+Thumbs.db
+.DS_Store

@@ -1,0 +1,63 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ Title="Codex Dictation" Width="556" SizeToContent="Height" WindowStyle="None"
+ WindowStartupLocation="CenterScreen" ResizeMode="NoResize" FontFamily="Segoe UI"
+ Foreground="#191929" Background="#FCFCFE" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="15,9"/>
+   <Setter Property="Background" Value="#F0EFF7"/>
+   <Setter Property="Foreground" Value="#252538"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border Name="Box" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="9">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.79"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.65"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <Border BorderBrush="#DCDCE8" BorderThickness="1">
+ <StackPanel>
+  <Grid Name="Header" Height="142" ClipToBounds="True" Background="#F1F0FF">
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,13,16,0">
+    <Button Name="Language" Background="#E4E2FC" Foreground="#4833B0" FontSize="12" Padding="11,6"/>
+    <Button Name="Exit" Background="Transparent" Padding="11,7" Margin="5,0,0,0">
+     <Path Stroke="#44435C" StrokeThickness="1.5" Data="M0,0 L11,11 M11,0 L0,11"/>
+    </Button>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="32,49,0,0">
+    <Image Name="Logo" Width="60" Height="60" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <StackPanel Margin="16,0,0,0">
+     <TextBlock FontSize="27" FontWeight="SemiBold" Text="Codex Dictation"/>
+     <TextBlock Name="Subtitle" Margin="1,4,0,0" Foreground="#54536D"/>
+    </StackPanel>
+   </StackPanel>
+  </Grid>
+  <StackPanel Margin="34,26,34,24">
+   <TextBlock Name="Label" FontWeight="SemiBold"/>
+   <Grid Margin="0,9,0,0" Height="44">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Border Background="White" BorderThickness="1" CornerRadius="9" BorderBrush="#D7D7E2">
+     <DockPanel Margin="13,0">
+      <Path Data="M1,4 Q1,2 3,2 H8 L11,5 H18 Q20,5 20,7 V16 Q20,18 18,18 H3 Q1,18 1,16 Z" Stroke="#68667F" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <TextBox Name="Folder" BorderThickness="0" IsReadOnly="True" VerticalAlignment="Center" FontSize="13" Background="Transparent"/>
+     </DockPanel>
+    </Border>
+    <Button Name="Browse" Grid.Column="1" Margin="10,0,0,0" MinWidth="95"/>
+   </Grid>
+   <TextBlock Name="Status" Margin="1,10,0,18" MinHeight="23" TextWrapping="Wrap" Foreground="#56556D" FontSize="13"/>
+   <Button Name="Action" Background="#5641D8" Height="46" FontSize="15" Foreground="White"/>
+   <TextBlock Name="Notice" Foreground="#626079" HorizontalAlignment="Center" Margin="0,18,0,0" FontSize="12"/>
+  </StackPanel>
+ </StackPanel>
+ </Border>
+</Window>

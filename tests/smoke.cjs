@@ -1,0 +1,296 @@
+const fs = require("fs"),
+  path = require("path"),
+  { spawn } = require("child_process"),
+  net = require("net");
+const { chromium } = require("playwright");
+const base = fs.mkdtempSync(path.join(path.dirname(process.argv[2]), "profile-"));
+fs.mkdirSync("build", { recursive: true });
+const env = {};
+for (const k of [
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "PROCESSOR_ARCHITECTURE",
+  "NUMBER_OF_PROCESSORS",
+  "OS",
+])
+  env[k] = process.env[k];
+for (const k of [
+  "HOME",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "TEMP",
+  "TMP",
+  "CODEX_HOME",
+  "T3CODE_HOME",
+]) {
+  env[k] = path.join(base, k);
+  fs.mkdirSync(env[k], { recursive: true });
+}
+env.HOME = env.USERPROFILE;
+Object.assign(env, {
+  ELECTRON_RUN_AS_NODE: "1",
+  T3CODE_DISABLE_AUTO_UPDATE: "1",
+  PATH: env.SystemRoot + "\\System32",
+  DO_NOT_TRACK: "1",
+});
+(async () => {
+  const sock = net.createServer();
+  await new Promise((resolve) => sock.listen(0, "127.0.0.1", resolve));
+  const port = sock.address().port;
+  await new Promise((resolve) => sock.close(resolve));
+  const url = "http://127.0.0.1:" + port;
+  const exe = path.resolve(process.env.T3_CODE_DIR || "vendor/t3code", "T3 Code (Beta).exe");
+  const entry = path.join(process.argv[2], "apps/server/dist/bin.mjs");
+  const mode = process.argv[3];
+  const patched = mode !== "clean";
+  const fixture = mode === "patched";
+  const action = "Use account";
+  const proc = spawn(
+    exe,
+    [
+      entry,
+      "--no-browser",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--base-dir",
+      env.T3CODE_HOME,
+    ],
+    { env, cwd: base, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let log = "",
+    browser;
+  for (const s of [proc.stdout, proc.stderr])
+    s.on("data", (b) => {
+      log += b.toString();
+    });
+  try {
+    const until = Date.now() + 20000;
+    let ready = false;
+    while (Date.now() < until && proc.exitCode === null) {
+      try {
+        const r = await fetch(url);
+        if (r.ok) {
+          ready = true;
+          break;
+        }
+      } catch (e) {
+        if (e.cause?.code !== "ECONNREFUSED") throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    console.log(
+      "ready",
+      ready,
+      "server marker",
+      log.includes("VOICE_LAB_SERVER_018"),
+    );
+    if (!ready || log.includes("VOICE_LAB_SERVER_018") !== fixture)
+      throw Error("Server check failed");
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({
+      colorScheme: "dark",
+      viewport: { width: 1300, height: 920 },
+    });
+    await page.route("**/*", (r) =>
+      new URL(r.request().url()).origin === url ? r.continue() : r.abort(),
+    );
+    page.setDefaultTimeout(4500);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.name));
+    const links = Array.from(
+      log.matchAll(/http:\/\/127\.0\.0\.1:\d+[^\s\x1b]*/g),
+      (m) => m[0],
+    ).filter((x) => x.startsWith(url));
+
+    const pair = links.find((x) => x.length > url.length + 16);
+    if (!pair) throw Error("No pairing link");
+    await page.goto(pair);
+    await page
+      .waitForFunction(
+        () =>
+          document.querySelector('a[href*="settings"]') ||
+          document.body.innerText.includes("New thread"),
+        null,
+        { timeout: 6000 },
+      )
+      .catch(() => console.log("waiting for setup"));
+    await page.goto(url + "/settings/voice");
+    await page
+      .getByText("Transcribe with", { exact: true })
+      .first()
+      .waitFor({ timeout: 12000 });
+    const button = page
+      .locator("button[role=combobox]")
+      .filter({ hasText: /\S/ })
+      .first();
+    await button.click({ timeout: 3000 });
+    const test = page.getByText("Codex Dictation", { exact: true });
+    await page
+      .getByText("OpenAI", { exact: true })
+      .first()
+      .waitFor({ timeout: 5000 });
+    if (patched) {
+      await test.waitFor({ timeout: 4000 });
+      if (
+        !(await test
+          .locator("..")
+          .locator("img")
+          .evaluate((img) => img.complete && img.naturalWidth > 0))
+      )
+        throw Error("Icon missing");
+    } else if (await test.count()) throw Error("Unexpected test option");
+    for (const text of [
+      "OpenAI",
+      "Grok Voice Transcribe",
+      "OpenRouter",
+      "ElevenLabs",
+    ]) {
+      if (!(await page.getByText(text, { exact: true }).first().isVisible()))
+        throw Error("Missing " + text);
+    }
+    if (patched)
+      await page.screenshot({ path: "build/voice.png", animations: "disabled" });
+    if (patched) {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.screenshot({
+        path: "build/voice-light.png",
+        animations: "disabled",
+      });
+      await page.emulateMedia({ colorScheme: "dark" });
+
+      await test.click();
+      console.log("dialog opened");
+      await page
+        .getByRole("button", { name: action })
+        .waitFor({ timeout: 3000 });
+      await page.getByRole("button", { name: "Cancel" }).focus();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: action })
+        .waitFor({ state: "hidden", timeout: 3000 });
+      await button.waitFor({ state: "visible", timeout: 4000 });
+      if (!(await test.isVisible())) await button.click();
+
+      await test.click();
+      console.log("dialog opened");
+      await page
+        .getByRole("button", { name: action })
+        .waitFor({ timeout: 3000 });
+      if (fixture) {
+        const picker = page.locator("dialog select");
+        await picker.selectOption({ label: "Codex CLI" });
+        await page.getByRole("button", { name: "Switch to Ukrainian" }).click();
+        await page
+          .getByRole("button", {
+            name: "\u0412\u0438\u0431\u0440\u0430\u0442\u0438 \u0430\u043a\u0430\u0443\u043d\u0442",
+          })
+          .waitFor({ timeout: 3000 });
+        await page.screenshot({ path: "build/setup-uk.png", animations: "disabled" });
+        await page.getByText("English", { exact: true }).last().click();
+        await page.screenshot({ path: "build/setup.png", animations: "disabled" });
+        await page.getByRole("button", { name: action }).click();
+        await page
+          .getByRole("combobox")
+          .filter({ hasText: "Codex Dictation" })
+          .first()
+          .waitFor({ timeout: 4000 });
+        await page.reload();
+        await page
+          .getByRole("combobox")
+          .filter({ hasText: "Codex Dictation" })
+          .first()
+          .waitFor({ timeout: 5000 });
+        console.log("Selection persisted");
+        const change = page.getByRole("button", {
+          name: "Change ChatGPT account",
+        });
+        await change.click({ timeout: 4000 });
+        await picker
+          .locator("option:checked")
+          .filter({ hasText: "Codex CLI" })
+          .waitFor({ state: "attached", timeout: 3000 });
+        await picker.selectOption({ label: "T3 Code (acc1)" });
+        await page.getByRole("button", { name: action }).click();
+        await change.click({ timeout: 4000 });
+        await picker
+          .locator("option:checked")
+          .filter({ hasText: "T3 Code (acc1)" })
+          .waitFor({ state: "attached", timeout: 3000 });
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await change.click({ timeout: 4000 });
+        await picker.waitFor({ state: "visible" });
+        await page.mouse.click(24, 90);
+        await picker.waitFor({ state: "hidden", timeout: 3000 });
+        await change.waitFor({ state: "visible", timeout: 3000 });
+        console.log("Account switched and outside click dismissed dialog");
+      } else {
+        await page.getByText(/Open Voice in the T3 Code desktop app/).waitFor();
+        await page.getByRole("button", { name: "Cancel" }).focus();
+        await page.keyboard.press("Escape");
+      }
+      const result = await page.evaluate(async () => {
+        const options = new TextEncoder().encode(
+          JSON.stringify({
+            speechLanguage: "auto",
+            speechTranslateToEnglish: false,
+            speechCustomWords: [],
+            speechRemoveFillerWords: false,
+            speechSilenceFiltering: true,
+          }),
+        );
+        const body = new Uint8Array(4 + options.length + 32000);
+        new DataView(body.buffer).setUint32(
+          0,
+          0x80000000 + options.length,
+          true,
+        );
+        body.set(options, 4);
+        const response = await fetch(
+          "/api/voice/cloud/codex-dictation/transcribe",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body,
+          },
+        );
+        const reply = await response.json();
+        return {
+          status: response.status,
+          tested: reply.text === "Offline WAV received",
+          denied: !response.ok && reply.reason === "unavailable",
+        };
+      });
+      console.log("Native API", mode, result);
+      if (fixture ? !result.tested : !result.denied)
+        throw Error("Native transcription route failed");
+    } else await page.keyboard.press("Escape");
+    await page
+      .getByText("OpenAI", { exact: true })
+      .first()
+      .waitFor({ state: "hidden" });
+    if (errors.length) throw Error("Page errors: " + errors.join(","));
+    console.log("Menu and Escape OK");
+  } finally {
+    if (browser) await browser.close();
+    if (proc.exitCode === null) {
+      const closed = require("events").once(proc, "close");
+      proc.kill();
+      await closed;
+    }
+  }
+})().catch((e) => {
+  console.error(
+    e.name,
+    e.message
+      .split("\n")
+      .slice(0, 3)
+      .join(" ")
+      .replace(/http\S+/g, "[local]"),
+  );
+  process.exitCode = 1;
+});

@@ -1,0 +1,166 @@
+import { homedir } from "node:os";
+import { join, normalize } from "node:path";
+import { mkdir, readFile, rename, writeFile, readdir } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { randomUUID, createHash } from "node:crypto";
+import {
+  profileHeaders,
+  accountFingerprint,
+  transcribeWav,
+} from "./transcribe.mjs";
+
+const user = homedir();
+const state = join(process.env.LOCALAPPDATA || user, "CodexDictation");
+const selection = join(state, "selection.json");
+const cliRoot = join(user, ".t3", "tools", "codex", "0.180.0", "bin");
+const cli = join(cliRoot, "codex.exe");
+let configuring = false;
+let uploading = 0;
+
+async function json(file) {
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (
+      ["ENOENT", "EACCES"].includes(error.code) ||
+      error instanceof SyntaxError
+    )
+      return null;
+    throw error;
+  }
+}
+
+async function profiles() {
+  const homes = [
+    [join(user, ".codex"), "Codex CLI"],
+    [join(state, "login"), "ChatGPT"],
+  ];
+  const base = join(user, ".codex-t3");
+  const folders = await readdir(base, { withFileTypes: true }).catch(
+    (error) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    },
+  );
+  for (const dir of folders)
+    if (dir.isDirectory() && /^acc\d+$/.test(dir.name))
+      homes.unshift([join(base, dir.name), "T3 Code (" + dir.name + ")"]);
+  const list = [];
+  for (const [home, name] of homes) {
+    const profile = await json(join(home, "auth.json"));
+    if (!profile) continue;
+    let headers;
+    try {
+      headers = profileHeaders(profile);
+    } catch {
+      continue;
+    }
+    const id = accountFingerprint(headers["ChatGPT-Account-Id"]);
+    if (!list.some((p) => p.id === id)) list.push({ id, home, name });
+  }
+  return list;
+}
+
+function homeKey(path) {
+  return normalize(path)
+    .replace(/[\\/]+$/, "")
+    .toLowerCase();
+}
+
+async function accountLabels(profiles) {
+  const settings = await json(join(user, ".t3", "userdata", "settings.json"));
+  const providers = Object.values(settings?.providerInstances ?? {});
+  const labels = new Map();
+  for (const provider of providers) {
+    const home = provider?.config?.homePath;
+    const label = provider?.displayName;
+    if (
+      provider?.driver !== "codex" ||
+      provider.enabled === false ||
+      typeof home !== "string" ||
+      typeof label !== "string" ||
+      !label.trim()
+    )
+      continue;
+    labels.set(homeKey(home.replace(/^~(?=[\\/])/, () => user)), label.trim());
+  }
+  return profiles.map(({ id, name, home }) => ({
+    id,
+    name: labels.get(homeKey(home)) ?? name,
+  }));
+}
+
+export async function accountStatus(subject) {
+  if (subject !== "desktop-bootstrap") return { "codex-dictation": false };
+  const all = await profiles();
+  const saved = await json(selection);
+  const active = all.find((p) => p.id === saved?.id && p.name === saved.name);
+  return {
+    "codex-dictation": !!active,
+    dictationProfiles: JSON.stringify({
+      active: active?.id,
+      accounts: await accountLabels(all),
+    }),
+  };
+}
+
+export async function configure(subject, id) {
+  if (subject !== "desktop-bootstrap" || configuring || uploading)
+    throw Error("Unavailable");
+  configuring = true;
+  try {
+    await mkdir(state, { recursive: true });
+    if (id === "login") {
+      const home = join(state, "login");
+      await mkdir(home, { recursive: true });
+      const hash = createHash("sha256")
+        .update(await readFile(cli))
+        .digest("hex");
+      if (
+        hash !==
+        "1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2"
+      )
+        throw Error("Unsupported CLI");
+      await promisify(execFile)(cli, ["login"], {
+        cwd: home,
+        windowsHide: true,
+        timeout: 120000,
+        env: { ...process.env, CODEX_HOME: home },
+      });
+
+      return;
+    }
+    const selected = (await profiles()).find((p) => p.id === id);
+    if (!selected || uploading) throw Error("Profile changed");
+    const temp = selection + "." + randomUUID();
+    await writeFile(temp, JSON.stringify({ id, name: selected.name }), {
+      flag: "wx",
+      mode: 0o600,
+    });
+    await rename(temp, selection);
+  } finally {
+    configuring = false;
+  }
+}
+
+export async function transcribeDesktop(subject, audio, signal) {
+  if (subject !== "desktop-bootstrap" || configuring)
+    throw Error("Local desktop authorization required");
+  uploading++;
+  try {
+    const saved = await json(selection);
+    const profile = (await profiles()).find(
+      (p) => p.id === saved?.id && p.name === saved.name,
+    );
+    if (!profile) throw Error("Profile not selected");
+    return await transcribeWav(
+      Buffer.from(audio),
+      signal,
+      profile.id,
+      profile.home,
+    );
+  } finally {
+    uploading--;
+  }
+}

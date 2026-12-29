@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ico binary
+# Preserve the original icon bytes for archive version detection.
+assets/icon.svg -text whitespace=cr-at-eol
+*.png binary

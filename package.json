@@ -1,0 +1,14 @@
+{
+  "name": "codex-dictation",
+  "private": true,
+  "scripts": {
+    "build": "python tools/build.py",
+    "icon": "node tools/export-icon.cjs",
+    "test": "node --test tests/accounts.test.mjs tests/transcribe.test.mjs",
+    "test:smoke": "python tools/smoke.py",
+    "test:installer": "powershell -NoProfile -File tests/setup.test.ps1"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

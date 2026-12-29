@@ -1,0 +1,112 @@
+<div align="center">
+  <img src="assets/icon.svg" width="80" alt="">
+  <h1>Codex Dictation for T3 Code</h1>
+  <p>Dictate into the T3 Code composer with your existing ChatGPT sign-in through Codex.<br>No separate API key required.</p>
+  <p>
+    <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1769aa">
+    <img alt="T3 Code 0.1.18" src="https://img.shields.io/badge/T3_Code-0.1.18-5944db">
+    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-238663"></a>
+  </p>
+  <p><a href="#install">Install</a> &nbsp; / &nbsp; <a href="#set-up-voice">Set up Voice</a> &nbsp; / &nbsp; <a href="#build-from-source">Build</a> &nbsp; / &nbsp; <a href="#troubleshooting">Troubleshooting</a></p>
+</div>
+
+<table>
+  <tr>
+    <td width="55%" align="center"><img src="docs/screenshots/installer.png" alt="Windows installer with the T3 Code folder selected"></td>
+    <td width="45%" align="center"><img src="docs/screenshots/account.png" alt="Codex Dictation account picker in Voice settings"></td>
+  </tr>
+</table>
+
+Codex Dictation adds a provider to the existing **Transcribe with** menu. Use the microphone you already have in T3 Code, speak in your preferred language, then review the transcript in the composer before sending it.
+
+> [!IMPORTANT]
+> This independent project is unaffiliated with OpenAI and T3 Code. It modifies the desktop installation and uses an unofficial ChatGPT transcription endpoint. When you stop recording, the audio goes to ChatGPT. Access can change or stop working.
+
+## Install
+
+You need the supported **T3 Code 0.1.18 Windows x64** desktop build and a ChatGPT account signed in through Codex. The installer checks the application files against known hashes. Other builds are unsupported even if the version number matches.
+
+1. [Build the installer](#build-from-source) or use a matching setup executable if one is available under [Releases](https://github.com/scpznatok/t3-codex-dictation/releases)
+2. Quit T3 Code completely, including its system tray process
+3. Run `Codex Dictation Setup.exe` and check the folder. The default is `%LOCALAPPDATA%\Programs\t3code`
+4. Click **Install**, then **Close** and start T3 Code normally
+
+The installer replaces `resources\server.asar` and saves the original alongside it as `server.asar.codex-dictation.original`. Keep that backup for updates and removal.
+
+## Set up Voice
+
+1. Open **Settings > Voice** in the local desktop app
+2. Under **Transcribe with**, select **Codex Dictation** on your computer
+3. Pick a ChatGPT account and click **Use account**
+4. Open a chat, click the microphone, speak, then stop recording
+
+Use the key icon beside the provider to switch accounts. The choice applies across chats on this computer. Matching profiles use the names from **Settings > Providers**.
+
+**Language** is automatic for speech. The installer and account picker each have an English/Ukrainian interface switch. Changing the interface language has no effect on recognition.
+
+### Accounts and privacy
+
+- The local adapter looks for file-based ChatGPT sessions in `%USERPROFILE%\.codex` and `%USERPROFILE%\.codex-t3\acc*` folders with numeric suffixes
+- **Sign in with another account** launches the supported T3-managed Codex CLI 0.180.0 build. The CLI stores that separate session under `%LOCALAPPDATA%\CodexDictation\login`
+- The picker receives profile labels and hashed account IDs. The local server reads the selected session to authenticate transcription requests. It saves the selection in `%LOCALAPPDATA%\CodexDictation\selection.json`
+- If the selected profile changes accounts, select it again before dictating. Remote sessions cannot configure or use this adapter
+
+## Update or uninstall
+
+| Goal | Steps |
+| --- | --- |
+| Update the add-on | Quit T3 Code and run the newer installer. Choose **Update** if it recognizes the previous patch |
+| Remove the add-on | Select another transcription provider first. Quit T3 Code, reopen the installer for the installed patch, then choose **Uninstall** |
+| Update T3 Code | Remove the add-on first. Check that the new desktop build is supported before reinstalling |
+
+Uninstall restores the original archive. It leaves local Codex sessions and the saved account choice on disk.
+
+## Build from source
+
+![C# and WPF](https://img.shields.io/badge/C%23-WPF-512BD4?logo=dotnet&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-242424?logo=javascript)
+![Node.js](https://img.shields.io/badge/Node.js-285A35?logo=nodedotjs&logoColor=white)
+![Python](https://img.shields.io/badge/Python-306998?logo=python&logoColor=white)
+
+The Windows installer uses C# and WPF. JavaScript integrates the account picker and transcription adapter into T3 Code. Python builds the archive patch and invokes the .NET Framework compiler.
+
+The tested setup uses Windows x64, Python 3.11, Node.js 24 with npm, Git and the 64-bit .NET Framework 4.x compiler with WPF. Use a clean copy of the supported T3 Code installation, including its unpacked resources.
+
+```powershell
+git clone https://github.com/scpznatok/t3-codex-dictation.git
+Set-Location t3-codex-dictation
+$env:T3_CODE_DIR = 'C:\path\to\clean\t3code'
+npm ci --ignore-scripts
+npm test
+npm run build
+```
+
+Replace the example path with the folder containing `T3 Code (Beta).exe`. Without `T3_CODE_DIR`, the build reads `vendor\t3code` in the repository. The build writes an unsigned installer to `dist\Codex Dictation Setup.exe` and does not install it.
+
+### Verify a build
+
+Run these commands in the same PowerShell session. The installer test uses disposable copies. The Voice test uses Chromium and a test profile with simulated transcription, so it does not verify live ChatGPT access.
+
+```powershell
+npm run test:installer
+npx playwright install chromium
+npm run test:smoke
+```
+
+To test an upgrade, run `.\tests\setup.test.ps1 -PreviousArchive 'C:\path\to\previously-patched\server.asar'`. After editing [the SVG logo](assets/icon.svg), run `npm run icon` with Chromium installed, then rebuild.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Setup says T3 Code is running | Quit from the system tray and retry |
+| Files do not match | Check the desktop version and whether another patch changed the archive. Keep the original backup intact |
+| No accounts appear | Open Voice on the local desktop and sign in to Codex with ChatGPT. API-key profiles are excluded |
+| Browser sign-in fails | Check the T3-managed CLI version or select an existing file-based Codex session |
+| Dictation stops working | Check that your Codex session is current, then reselect the account. The unofficial endpoint can also change |
+
+When [reporting an issue](https://github.com/scpznatok/t3-codex-dictation/issues), include your desktop version, the action that failed and the visible error. Remove account names and local paths from screenshots. Never attach credentials, session files or recordings.
+
+## License
+
+[MIT](LICENSE) for the add-on. See [third-party notices](THIRD_PARTY_NOTICES.md) for T3 Code.
