@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.svg" width="80" alt="">
   <h1>Codex Dictation for T3 Code on Windows</h1>
-  <p><strong>Windows x64 only</strong><br>Dictate in T3 Code using your existing Codex sign-in, with no separate API key</p>
+  <p><strong>Dictate on your PC or paired phone</strong><br>Use your ChatGPT account through Codex. No API key required</p>
   <p>
     <a href="https://github.com/scpznatok/t3-codex-dictation/releases/latest/download/Codex-Dictation-Setup.exe"><img src="assets/download.svg" width="320" alt="Download the latest version for Windows x64"></a>
   </p>
@@ -10,85 +10,94 @@
     <a href="https://github.com/scpznatok/t3-codex-dictation/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/scpznatok/t3-codex-dictation/actions/workflows/windows.yml/badge.svg?branch=main&amp;event=push"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-238663"></a>
   </p>
-  <p><a href="#install">Install</a> &nbsp; / &nbsp; <a href="#set-up-voice">Set up Voice</a> &nbsp; / &nbsp; <a href="#build-from-source">Build</a> &nbsp; / &nbsp; <a href="#troubleshooting">Troubleshooting</a></p>
+  <p><a href="#install">1. Install</a> · <a href="#set-up-voice-on-your-pc">2. Enable on PC</a> · <a href="#phone-dictation-experimental">3. Phone Dictation</a> · <a href="#troubleshooting">Help</a> · <a href="#build-from-source">Build</a></p>
 </div>
-
-<table>
-  <tr>
-    <td width="55%" align="center"><img src="docs/screenshots/installer.png" alt="Windows installer with the T3 Code folder selected"></td>
-    <td width="45%" align="center"><img src="docs/screenshots/account.png" alt="Codex Dictation account picker in Voice settings"></td>
-  </tr>
-</table>
-
-Codex Dictation adds a provider to the existing **Transcribe with** menu. Use the microphone you already have in T3 Code, speak in your preferred language, then review the transcript in the composer before sending it.
-
-> [!IMPORTANT]
-> This independent project is unaffiliated with OpenAI and T3 Code. It modifies the desktop installation and uses an unofficial ChatGPT transcription endpoint. When you stop recording, the audio goes to ChatGPT. Access can change or stop working.
 
 ## Install
 
-You need the supported **T3 Code 0.1.18 Windows x64** desktop build and a ChatGPT account signed in through Codex. The installer checks the application files against known hashes. Other builds are unsupported even if the version number matches.
+You need [T3 Code 0.1.18 for Windows x64](https://github.com/pingdotgg/t3code/releases/tag/v0.1.18) and a ChatGPT account. Install the add-on **only on the PC**, even if you plan to dictate on your phone.
 
-1. [Download the Windows x64 installer](https://github.com/scpznatok/t3-codex-dictation/releases/latest/download/Codex-Dictation-Setup.exe) or [build it from source](#build-from-source)
-2. Quit T3 Code completely, including its system tray process
-3. Run the downloaded installer and check the folder. The default is `%LOCALAPPDATA%\Programs\t3code`
-4. Click **Install**, then **Close** and start T3 Code normally
+1. [Download Codex Dictation Setup](https://github.com/scpznatok/t3-codex-dictation/releases/latest/download/Codex-Dictation-Setup.exe) and quit T3 Code, including the system tray app
+2. Run `Codex-Dictation-Setup.exe` and check the T3 Code folder. The default is `%LOCALAPPDATA%\Programs\t3code`
+3. Click **Install** (or **Update**), then **Close** and reopen T3 Code
 
-On T3 Code 0.1.18, setup rebuilds `resources\server.asar` and stores a clean backup and a local integrity record beside it. Keep both `server.asar.codex-dictation.original` and `server.asar.codex-dictation.receipt` for updates and removal.
+<img src="docs/screenshots/installer.png" width="460" alt="Windows setup with the T3 Code folder detected and Install available">
 
-## Set up Voice
+> This unofficial add-on modifies T3 Code. When you stop recording, your PC sends the audio to ChatGPT for transcription. [Privacy and signing](SIGNING.md)
 
-1. Open **Settings > Voice** in the local desktop app
-2. Under **Transcribe with**, select **Codex Dictation** on your computer
-3. Pick a ChatGPT account and click **Use account**
-4. Open a chat, click the microphone, speak, then stop recording
+## Set up Voice on your PC
 
-Use the key icon beside the provider to switch accounts. The choice applies across chats on this computer. Matching profiles use the names from **Settings > Providers**.
+**1. Open Settings** using the gear in the bottom-left corner of the T3 Code sidebar
 
-**Changed your mind during sign-in?** Click **Cancel** or press **Esc** in the browser sign-in prompt. This stops the pending sign-in and returns you to the account picker. Closing the browser tab alone does not cancel the request.
+![Settings gear at the bottom of the sidebar](docs/screenshots/pc-settings.png)
 
-**Language** is automatic for speech. The installer and account picker each have an English/Ukrainian interface switch. Changing the interface language has no effect on recognition.
+**2. Select Voice** in the left sidebar. Under **Transcription**, open the **Transcribe with** dropdown on the right
 
-### Phone Dictation (experimental)
+![Voice in the sidebar and the Transcribe with dropdown](docs/screenshots/pc-voice.png)
 
-On Windows, open **Settings > Voice > Codex Dictation**, select your ChatGPT account and turn on **Phone Dictation**. Click **Save and open guide** to follow the steps in English or Ukrainian, or **Use account** to save and close. To reopen the guide, click the key icon beside Codex Dictation and choose **How to set up your phone**.
+**3. Choose Codex Dictation** in the **Cloud via** section for your PC. No model download is needed
 
-Keep T3 Code running on the PC. If you haven't paired your phone yet, open **Settings > Sharing & access** on the PC first.
+![Codex Dictation in the Transcribe with menu](docs/screenshots/pc-menu.png)
 
-<details>
-<summary><strong>Set up your phone in 7 steps · View screenshots</strong></summary>
+**4. Choose your ChatGPT account** and click **Use account**. If your account is missing, click **Sign in with another account**, finish in your browser and return to the picker
 
-The screenshots show an iPhone. Android layouts may differ. Tap any screenshot to enlarge it.
+<img src="docs/screenshots/account.png" width="360" alt="Account selector and Use account button with Phone Dictation off">
 
-| 1. Open Settings | 2. Open Voice | 3. Select your computer |
+**5. Open a chat** and click the microphone next to Send. Speak, stop recording and review the text before sending
+
+![Start voice input next to the Send button](docs/screenshots/pc-mic.png)
+
+## Phone Dictation (experimental)
+
+### On your PC
+
+Keep T3 Code running. If your phone isn't paired yet, open **Settings → Sharing & access** on the PC and connect your phone first.
+
+**1. Go to Settings → Voice** and click the **key icon** next to Codex Dictation
+
+![Key icon next to Codex Dictation in Voice settings](docs/screenshots/pc-key.png)
+
+**2. Turn on Phone Dictation** and click **Save and open guide**. To reopen it later, click **How to set up your phone**
+
+<img src="docs/screenshots/pc-phone.png" width="360" alt="Phone Dictation enabled and Save and open guide highlighted">
+
+All paired clients with control access can now select this model. Use a trusted connection. To revoke access, turn off **Phone Dictation** and click **Use account**.
+
+### On your phone
+
+Open T3 Code on your phone. These screenshots show an iPhone. **My PC** stands for your computer’s name. Android is unverified.
+
+| 1. Open Settings | 2. Open Voice | 3. Select your PC |
 | --- | --- | --- |
-| In T3 Code on your iPhone or Android device, tap the gear icon in the bottom-right corner | Find **Voice** with the microphone icon and tap it | Turn on **Enable dictation**<br><br>Under **Transcribe on**, select your computer. In this example, it’s called **My PC** |
-| [![Settings gear in the bottom bar](docs/screenshots/phone-1.jpg)](docs/screenshots/phone-1.jpg) | [![Voice in Settings](docs/screenshots/phone-2.jpg)](docs/screenshots/phone-2.jpg) | [![My PC under Transcribe on](docs/screenshots/phone-3.jpg)](docs/screenshots/phone-3.jpg) |
+| Tap the gear in the bottom-right corner | Tap **Voice** next to the microphone icon | Turn on **Enable dictation** and choose your PC under **Transcribe on** |
+| ![Settings gear](docs/screenshots/phone-1.jpg) | ![Voice in Settings](docs/screenshots/phone-2.jpg) | ![My PC under Transcribe on](docs/screenshots/phone-3.jpg) |
 
 | 4. Confirm the connection | 5. Open the model list |
 | --- | --- |
-| Check your computer’s name and tap **Use environment** | Tap the currently selected model below your computer’s name. In this example, it’s **Parakeet Ultra**<br><br>Leave **Raw audio** turned off |
-| [<img src="docs/screenshots/phone-4.jpg" alt="Use environment confirmation" width="260">](docs/screenshots/phone-4.jpg) | [<img src="docs/screenshots/phone-5.jpg" alt="Current model below My PC" width="260">](docs/screenshots/phone-5.jpg) |
+| Check the PC name and tap **Use environment** | Tap the current model below your PC, such as **Parakeet Ultra**. Leave **Raw audio** off |
+| <img src="docs/screenshots/phone-4.jpg" alt="Use environment confirmation" width="260"> | <img src="docs/screenshots/phone-5.jpg" alt="Current transcription model" width="260"> |
 
 | 6. Select Codex Dictation | 7. Test dictation |
 | --- | --- |
-| 1. Type **Codex** in the search bar<br><br>2. Tap **Codex Dictation (ChatGPT Cloud)** when it appears | Make sure **Ready** appears below **Codex Dictation (ChatGPT Cloud)** along with your computer’s name<br><br>You’re all set. Open a chat, tap the microphone and try dictating<br><br>Transcription starts only after you stop recording |
-| [<img src="docs/screenshots/phone-6.jpg" alt="Search for Codex and tap the model" width="260">](docs/screenshots/phone-6.jpg) | [<img src="docs/screenshots/phone-7.jpg" alt="Ready on My PC below Codex Dictation" width="260">](docs/screenshots/phone-7.jpg) |
+| Search for **Codex** and tap **Codex Dictation (ChatGPT Cloud)** | Look for **Ready** and your PC name. Open a chat, tap the microphone and speak. Stop recording to start transcription |
+| <img src="docs/screenshots/phone-6.jpg" alt="Search field and Codex Dictation model" width="260"> | <img src="docs/screenshots/phone-7.jpg" alt="Ready on My PC" width="260"> |
 
-</details>
+The model selection applies only to this session. Select it again after restarting the server, changing accounts or starting a new session.
 
-The PC must remain online. This virtual entry appears alongside local models, but sends audio to ChatGPT through the PC. Use a trusted connection. Enabling it allows **all paired clients with control access** to select it. The choice applies to that session only. Select it again after restarting the server, changing accounts or reconnecting with a new session. Turn off **Phone Dictation** and save to revoke access.
+## Accounts and privacy
 
-Dictation has been confirmed on an iPhone connected to a Windows PC. Android has not been verified.
-
-### Accounts and privacy
-
+- Use the key icon in **Settings → Voice** to switch accounts for all chats on this PC. Profile names come from **Settings → Providers**
+- To stop a pending sign-in, click **Cancel** or press **Esc** in T3 Code. Closing the browser tab alone leaves the request open
+- Speech language is detected automatically. The installer, account picker and phone guide support English and Ukrainian
+- This independent project is unaffiliated with OpenAI and T3 Code. It uses an unofficial ChatGPT endpoint that may change or stop working
 - The local adapter looks for file-based ChatGPT sessions in `%USERPROFILE%\.codex` and `%USERPROFILE%\.codex-t3\acc*` folders with numeric suffixes
 - **Sign in with another account** launches the supported T3-managed Codex CLI 0.180.0 build. The CLI stores that separate session under `%LOCALAPPDATA%\CodexDictation\login`
 - The picker receives profile labels and hashed account IDs. The local server reads the selected session to authenticate transcription requests. It saves the selection in `%LOCALAPPDATA%\CodexDictation\selection.json`
 - If the selected profile changes accounts, select it again before dictating. Only the local desktop can configure the account or enable remote access
 
 ## Update or uninstall
+
+Setup checks the desktop files against known hashes before rebuilding `resources\server.asar`. Keep the backup `server.asar.codex-dictation.original` and integrity record `server.asar.codex-dictation.receipt` beside it for updates and removal.
 
 | Goal | Steps |
 | --- | --- |
@@ -183,6 +192,7 @@ powershell -NoProfile -File tests/indicator.test.ps1 -IndicatorSetup $env:INDICA
 | Files do not match | Check the desktop version and whether another patch changed the archive. Keep the original backup intact |
 | No accounts appear | Open Voice on the local desktop and sign in to Codex with ChatGPT. API-key profiles are excluded |
 | Browser sign-in fails | Check the T3-managed CLI version or select an existing file-based Codex session |
+| Phone cannot find Codex | Save **Phone Dictation** on the PC, select that PC under **Transcribe on** and search the model list, not **Cloud providers** |
 | Dictation stops working | Check that your Codex session is current, then reselect the account. The unofficial endpoint can also change |
 
 When [reporting an issue](https://github.com/scpznatok/t3-codex-dictation/issues), include your desktop version, the action that failed and the visible error. Remove account names and local paths from screenshots. Never attach credentials, session files or recordings.
