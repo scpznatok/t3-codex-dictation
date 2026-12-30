@@ -9,11 +9,12 @@ $resources = Join-Path $target 'resources'
 $archive = Join-Path $resources 'server.asar'
 $backup = "$archive.codex-dictation.original"
 
-function Invoke-SetupTest([string]$expected) {
+function Invoke-SetupTest([string]$expected, [string]$requested) {
     $operation = $installer.GetMethod('Detect').Invoke($null,@([string]$target))
     if ($operation.ToString() -ne $expected) { throw "Expected $expected, found $operation" }
+    if ($requested) { $operation = [Enum]::Parse($operation.GetType(), $requested) }
     $installer.GetMethod('Apply').Invoke($null,@([string]$target,$operation))
-    Write-Output "$expected OK"
+    Write-Output "$expected -> $operation OK"
 }
 
 New-Item -ItemType Directory -Path $resources | Out-Null
@@ -39,6 +40,10 @@ try {
     Invoke-SetupTest Uninstall
     if ((Get-FileHash $archive).Hash -ne $original) { throw 'Restore mismatch' }
     if (!$PreviousArchive) { return }
+    Copy-Item -LiteralPath $archive -Destination $backup
+    Copy-Item -LiteralPath $PreviousArchive -Destination $archive
+    Invoke-SetupTest Update Uninstall
+    if ((Get-FileHash $archive).Hash -ne $original -or (Test-Path $backup)) { throw 'Direct removal failed' }
     Copy-Item -LiteralPath $archive -Destination $backup
     Copy-Item -LiteralPath $PreviousArchive -Destination $archive
     Invoke-SetupTest Update

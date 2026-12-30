@@ -55,7 +55,11 @@
     <Button Name="Browse" Grid.Column="1" Margin="10,0,0,0" MinWidth="95"/>
    </Grid>
    <TextBlock Name="Status" Margin="1,10,0,18" MinHeight="23" TextWrapping="Wrap" Foreground="#56556D" FontSize="13"/>
-   <Button Name="Action" Background="#5641D8" Height="46" FontSize="15" Foreground="White"/>
+   <DockPanel Height="46">
+    <Button Name="Uninstall" DockPanel.Dock="Right" Visibility="Collapsed" Width="146" Margin="10,0,0,0"
+            Background="#FCEBED" Foreground="#A61D32" FontSize="15" TabIndex="2"/>
+    <Button Name="Action" Background="#5641D8" FontSize="15" Foreground="White" TabIndex="1"/>
+   </DockPanel>
    <TextBlock Name="Notice" Foreground="#626079" HorizontalAlignment="Center" Margin="0,18,0,0" FontSize="12"/>
   </StackPanel>
  </StackPanel>

@@ -176,7 +176,8 @@ static class Installer {
         Target target;
         string current;
         IndicatorPair peer;
-        if (Inspect(folder, out target, out current, out peer) != operation)
+        Operation detected = Inspect(folder, out target, out current, out peer);
+        if (detected != operation && !(detected == Operation.Update && operation == Operation.Uninstall))
             throw new SetupError("Select the folder again to check for changes", "Вибери папку повторно");
         bool restore = operation == Operation.Uninstall;
         string file = Path.Combine(folder, "resources", "server.asar");

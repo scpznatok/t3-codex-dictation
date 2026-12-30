@@ -15,7 +15,7 @@ sealed class Setup {
     readonly Window window;
     readonly TextBox folder;
     readonly TextBlock status;
-    readonly Button action, browse, language;
+    readonly Button action, uninstall, browse, language;
     bool uk, busy, done;
     Operation operation;
     readonly DispatcherTimer flash = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -37,6 +37,7 @@ sealed class Setup {
         folder.Text = Installer.Official;
         status = Find<TextBlock>("Status");
         action = Find<Button>("Action");
+        uninstall = Find<Button>("Uninstall");
         normalButton = action.Background;
         normalText = status.Foreground;
         flash.Tick += delegate { ResetButton(); };
@@ -47,6 +48,7 @@ sealed class Setup {
         window.Closing += (sender, e) => e.Cancel = busy;
         browse.Click += Browse;
         action.Click += Apply;
+        uninstall.Click += Apply;
         language.Click += delegate { uk = !uk; Translate(); };
         Translate();
     }
@@ -58,6 +60,7 @@ sealed class Setup {
         Find<TextBlock>("Label").Text = T("T3 Code folder", "Папка T3 Code");
         AutomationProperties.SetName(folder, Find<TextBlock>("Label").Text);
         browse.Content = T("Browse", "Вибрати");
+        uninstall.Content = T("Uninstall", "Видалити");
         Find<TextBlock>("Notice").Text = T("Independent project, not affiliated with OpenAI or T3 Code", "Незалежний проєкт, не пов’язаний з OpenAI чи T3 Code");
         CheckFolder();
     }
@@ -84,12 +87,13 @@ sealed class Setup {
 
     void CheckFolder() {
         ResetButton();
+        uninstall.Visibility = Visibility.Collapsed;
         status.Foreground = normalText;
         if (done) {
             action.Content = T("Close", "Закрити");
             action.IsEnabled = true;
             status.Text = operation == Operation.Uninstall
-                ? T("Original T3 Code files restored", "Оригінальні файли T3 Code відновлено")
+                ? T("Codex Dictation uninstalled", "Codex Dictation видалено")
                 : (operation == Operation.Update ? T("Updated", "Оновлено") : T("Installed", "Встановлено"))
                   + T("\nRun setup again to uninstall Codex Dictation", "\nЩоб видалити Codex Dictation, запусти інсталятор ще раз");
             return;
@@ -101,6 +105,8 @@ sealed class Setup {
             operation = Installer.Inspect(folder.Text, out target);
             switch (operation) {
                 case Operation.Update:
+                    uninstall.Visibility = Visibility.Visible;
+                    uninstall.IsEnabled = true;
                     action.Content = T("Update", "Оновити");
                     status.Text = T("A new version of Codex Dictation is available", "Доступна нова версія Codex Dictation");
                     break;
@@ -123,14 +129,16 @@ sealed class Setup {
         if (done) { window.Close(); return; }
         ResetButton();
         status.Foreground = normalText;
-        bool restore = operation == Operation.Uninstall;
+        Operation requested = sender == uninstall ? Operation.Uninstall : operation;
+        bool restore = requested == Operation.Uninstall;
         if (restore && MessageBox.Show(window, T("Switch to another voice provider before uninstalling\nUninstall Codex Dictation?", "Спочатку вибери інший спосіб диктування у Voice\nВидалити Codex Dictation?"), window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         string target = folder.Text;
         busy = true;
-        action.IsEnabled = browse.IsEnabled = language.IsEnabled = false;
+        action.IsEnabled = uninstall.IsEnabled = browse.IsEnabled = language.IsEnabled = false;
         status.Text = T("Checking files", "Перевіряємо файли");
         try {
-            await Task.Run(() => Installer.Apply(target, operation));
+            await Task.Run(() => Installer.Apply(target, requested));
+            operation = requested;
             done = true;
             CheckFolder();
         } catch (SetupError ex) {

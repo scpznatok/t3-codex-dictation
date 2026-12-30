@@ -50,6 +50,17 @@ try {
     Invoke-Change $indicator Install
     Assert-Checksum $archive $old.indicator
     Assert-Checksum $peer $manifest.clean
+    $remove = [Enum]::Parse($setup.GetType('Operation'), 'Uninstall')
+    $dictation.GetMethod('Apply').Invoke($null,@([string]$target,$remove))
+    Assert-Checksum $archive $plain.indicator
+    Assert-Checksum $peer $manifest.clean
+    if (Test-Path $own) { throw 'Old Dictation backup still present' }
+    Invoke-Change $indicator Uninstall
+    Assert-Checksum $archive $manifest.clean
+    Copy-Item -LiteralPath $PreviousArchive -Destination $archive -Force
+    Copy-Item -LiteralPath $clean -Destination $own
+    Invoke-Change $indicator Install
+    Assert-Checksum $archive $old.indicator
     $guard = [IO.File]::Open("$archive.addons.lock",'CreateNew','Write','None')
     try {
         Invoke-Change $dictation Update 'Another installer*'
