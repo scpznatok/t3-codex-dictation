@@ -22,6 +22,18 @@ try {
     Copy-Item -LiteralPath "$source\resources\app.asar" -Destination $resources
     Copy-Item -LiteralPath "$source\resources\server.asar" -Destination $archive
     $original = (Get-FileHash $archive).Hash
+    foreach ($invalid in 'relative', 'C:relative', '\\server\share', "$target\..\other") {
+        try {
+            $installer.GetMethod('Detect').Invoke($null,@([string]$invalid))
+            throw 'Accepted an invalid installation path'
+        } catch {
+            if ($_.Exception.GetBaseException().Message -ne 'Choose a local T3 Code folder') { throw }
+        }
+    }
+    $alternate = $target.Replace('\','/')
+    if ($installer.GetMethod('Detect').Invoke($null,@($alternate)).ToString() -ne 'Install') {
+        throw 'Failed to resolve alternate Windows path'
+    }
     Invoke-SetupTest Install
     $current = (Get-FileHash $archive).Hash
     Invoke-SetupTest Uninstall

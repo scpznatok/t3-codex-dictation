@@ -75,13 +75,19 @@ static class Installer {
     internal static Operation Inspect(string folder, out Target target) {
         string current;
         IndicatorPair pair;
-        return Inspect(folder, out target, out current, out pair);
+        return Inspect(LocalFolder(folder), out target, out current, out pair);
+    }
+
+    static string LocalFolder(string folder) {
+        if (String.IsNullOrEmpty(folder) || folder.Length < 3 || folder[1] != ':' ||
+            (folder[2] != '\\' && folder[2] != '/') || !Char.IsLetter(folder[0]) ||
+            Array.IndexOf(folder.Split('\\', '/'), "..") >= 0)
+            throw new SetupError("Choose a local T3 Code folder", "Вибери локальну папку T3 Code");
+        // Windows may provide an 8.3 alias for TEMP. Use one path for all checks and writes.
+        return Path.GetFullPath(folder);
     }
 
     static string Resources(string folder) {
-        if (!Path.IsPathRooted(folder) || folder.StartsWith(@"\\") ||
-            !String.Equals(folder, Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase))
-            throw new SetupError("Choose a local T3 Code folder", "Вибери локальну папку T3 Code");
         string resources = Path.Combine(folder, "resources");
         for (var dir = new DirectoryInfo(resources); dir != null; dir = dir.Parent)
             Regular(dir.FullName);
@@ -145,13 +151,14 @@ static class Installer {
         string exe = Path.Combine(folder, Binary);
         foreach (var proc in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Binary))) {
             using (proc) {
-                if (!proc.HasExited && String.Equals(proc.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase))
+                if (!proc.HasExited && String.Equals(Path.GetFullPath(proc.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase))
                     throw new SetupError("Quit T3 Code from the system tray and try again", "Повністю закрий T3 Code, зокрема в треї, і спробуй ще раз");
             }
         }
     }
 
     public static void Apply(string folder, Operation operation) {
+        folder = LocalFolder(folder);
         string path = Path.Combine(Resources(folder), "server.asar.addons.lock");
         FileStream guard;
         try {
