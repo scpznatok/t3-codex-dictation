@@ -1,8 +1,8 @@
 # Third-party notices
 
-## T3 Usage Indicator 0.1.1
+## T3 Usage Indicator 0.2.0
 
-The installer includes compatibility patches from T3 Usage Indicator, copyright (c) 2026 scpznatok, under the same MIT license reproduced in the accompanying Codex Dictation LICENSE. The T3 Code notice below also applies to these patches.
+The archive reader, writer, installer transaction logic, header template generator and parts of the tests are adapted from T3 Usage Indicator, copyright (c) 2026 scpznatok, under the MIT license included in LICENSE.
 
 ## [T3 Code](https://github.com/pingdotgg/t3code)
 

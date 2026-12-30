@@ -103,6 +103,10 @@ jobs:
             npm run test:installer
           }
           if ($LASTEXITCODE) { throw 'Baseline installer tests failed' }
+          if (Test-Path tests/overlay.test.ps1) {
+            powershell -NoProfile -File tests/overlay.test.ps1
+            if ($LASTEXITCODE) { throw 'Archive integrity and retry tests failed' }
+          }
           if ($env:T3_CANDIDATE_DIR) {
             $env:T3_CODE_DIR = $env:T3_CANDIDATE_DIR
             npm run test:installer
@@ -168,7 +172,7 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           hash=$(sha256sum Codex-Dictation-Setup.exe | cut -d' ' -f1)
           printf 'Windows x64 only\n\n[Build and tests](%s/%s/actions/runs/%s) | [Code signing policy](https://github.com/scpznatok/t3-codex-dictation/blob/main/SIGNING.md)\n\nInstaller SHA-256\n\n`%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$hash" > notes.md
-          if [[ "$GITHUB_REF_NAME" == v1.1.1 ]]; then
-            printf '\n## T3 Usage Indicator compatibility\n\n- Install Codex Dictation and Usage Indicator 0.1.1 in either order on T3 Code 0.1.18\n- Update or remove Dictation while keeping Indicator installed\n- Keep separate clean backups and prevent simultaneous changes with a shared lock\n' >> notes.md
+          if [[ "$GITHUB_REF_NAME" == v1.2.0 ]]; then
+            printf '\n## Independent updates on T3 Code 0.1.18\n\n- Use Dictation alone or with T3 Usage Indicator 0.2.0 without matching release packages\n- Update or remove either add-on first. Uninstall is also available alongside Update\n- Close T3 Code and run both new installers under the same Windows account. Keep the .original and .receipt files beside server.asar\n' >> notes.md
           fi
           gh release create "$GITHUB_REF_NAME" Codex-Dictation-Setup.exe NOTICES.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "Codex Dictation $GITHUB_REF_NAME for Windows x64" --notes-file notes.md --generate-notes

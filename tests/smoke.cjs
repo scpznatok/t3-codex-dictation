@@ -108,23 +108,26 @@ Object.assign(env, {
       // Mount the shipped component with synthetic limits in the isolated profile.
       await page.route(url + "/**/main-Bg2NIYRp.js", async (route) => {
         const response = await route.fetch();
-        await route.fulfill({
-          response,
-          body: (await response.text()) + "\nwindow.testRoot = E6.createRoot;",
-        });
+        const body = await response.text();
+        const marker = "var GSe=Promise.all(";
+        const wrap = `X$.options.InnerWrap=function TestHost({children}){
+          const [node,render]=Z.useState(null);
+          window.testRender=render;
+          return Q.jsxs(Z.Fragment,{children:[children,node]});
+        };`;
+        await route.fulfill({ response, body: body.replace(marker, wrap + marker) });
       });
       await page.route(url + "/**/ChatView-C7QGXF8Z.js", async (route) => {
         const response = await route.fetch();
         const fixture = `
-          const host = document.createElement("div");
-          host.style.cssText = "position:fixed;bottom:12px;right:60px;z-index:999999";
-          document.body.appendChild(host);
-          window.testRoot(host).render($.jsx(UsageRings, {
+          window.showQuota=()=>window.testRender($.jsx("div",{
+            style:{position:"fixed",bottom:12,right:60,zIndex:999999},
+            children:$.jsx(UsageRings, {
             active:"test", model:"gpt-6", providers:[{
               instanceId:"test", driver:"codex", displayName:"Test account",
               usageLimits:{ windows:[{ kind:"session", id:"5h", label:"5 hours", usedPercent:26 }] }
-            }], openLimits:()=>{}
-          }));`;
+            }], openLimits:oF, UsageLink:X_
+          })}));`;
         await route.fulfill({ response, body: (await response.text()) + "\n" + fixture });
       });
     }
@@ -154,6 +157,8 @@ Object.assign(env, {
         await import("/assets/main-Bg2NIYRp.js");
         await import("/assets/ChatView-C7QGXF8Z.js");
       });
+      await page.waitForFunction(() => window.showQuota && window.testRender);
+      await page.evaluate(() => window.showQuota());
       await page.locator(".t3-quota > button").hover();
       await page.locator(".t3-quota [popover]").getByText("74%").waitFor();
       await page.mouse.move(10, 10);

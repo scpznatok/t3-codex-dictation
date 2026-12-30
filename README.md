@@ -34,7 +34,7 @@ You need the supported **T3 Code 0.1.18 Windows x64** desktop build and a ChatGP
 3. Run the downloaded installer and check the folder. The default is `%LOCALAPPDATA%\Programs\t3code`
 4. Click **Install**, then **Close** and start T3 Code normally
 
-The installer replaces `resources\server.asar` and saves the original alongside it as `server.asar.codex-dictation.original`. Keep that backup for updates and removal.
+On T3 Code 0.1.18, setup rebuilds `resources\server.asar` and stores a clean backup and a local integrity record beside it. Keep both `server.asar.codex-dictation.original` and `server.asar.codex-dictation.receipt` for updates and removal.
 
 ## Set up Voice
 
@@ -61,16 +61,18 @@ Use the key icon beside the provider to switch accounts. The choice applies acro
 | Goal | Steps |
 | --- | --- |
 | Update the add-on | Quit T3 Code and run the newer installer. Choose **Update** if it recognizes the previous patch |
-| Remove the add-on | Select another transcription provider first. Quit T3 Code, reopen the installer for the installed patch, then choose **Uninstall** |
+| Remove the add-on | Select another transcription provider first. Quit T3 Code and choose **Uninstall** in the current setup, even when **Update** is available |
 | Update T3 Code | Remove the add-on first. Check that the new desktop build is supported before reinstalling |
 
 For additional T3 Code builds, backup filenames include the desktop version. Removing Dictation leaves local Codex sessions and the saved account choice on disk.
 
 ### Using T3 Usage Indicator
 
-On T3 Code 0.1.18, use Codex Dictation v1.1.1 and T3 Usage Indicator 0.1.1. The original Dictation v1.0.0 installer predates this support. Install either add-on first. Each setup manages only its own add-on. Removing the last add-on restores the original archive.
+On T3 Code 0.1.18, this build and T3 Usage Indicator 0.2.0 support independent updates. Each works alone. Install either first and use each setup only for its own add-on. Close T3 Code and use the same Windows account for both setups.
 
-Keep both clean backups alongside `server.asar`. Run one installer at a time with T3 Code closed. If Indicator 0.1.0 saved a Dictation archive as its backup, remove Indicator with its own setup and reinstall it using 0.1.1 before changing Dictation. Never rename or exchange the backups.
+Use the new setups to migrate recognized legacy files in either order. Avoid running older installers after migration. If Indicator 0.1.0 backed up a modified archive, remove it with its own setup before migrating.
+
+Keep each add-on's .original backup and .receipt file beside server.asar. Windows DPAPI protects the receipts for the current user. They identify local file sets and do not certify the publisher. Removing one add-on preserves the other. Removing both restores the original archive. If Windows blocks replacement, close the application holding the file and retry with the same setup.
 
 ## Compatibility
 
@@ -131,13 +133,15 @@ npm run test:smoke
 
 To test an upgrade, run `.\tests\setup.test.ps1 -PreviousArchive 'C:\path\to\previously-patched\server.asar'`. After editing [the SVG logo](assets/icon.svg), run `npm run icon` with Chromium installed, then rebuild.
 
-The build verifies the pinned [Indicator manifest](compatibility/indicator-0.1.1/compatibility.json) and every compressed delta. Only the clean and current Dictation deltas are embedded. A new Dictation archive hash needs a matching Indicator release before combined installs or updates can proceed.
+The overlay v1 build uses only the clean desktop and Dictation sources. The installer embeds four header templates and eight Dictation files. It preserves the verified base payload and any installed Indicator files. Content changes within existing slots need no coordination. Changing paths, order, ownership or the T3 layout requires a schema review.
 
-For combined upgrade and failure tests, supply a trusted Indicator 0.1.1 setup and a supported older Dictation-only archive. The test loads both installers in Windows PowerShell. The optional Chromium check uses simulated usage limits.
+Run the standalone integrity tests on a clean test copy. For optional integration tests, pass trusted installer paths. Use -NextDictation with another overlay installer containing different Voice bytes to test interrupted updates. The script loads the .NET assemblies and calls Detect and Apply on disposable copies. Chromium uses simulated limits.
 
-```powershell
-powershell -NoProfile -File tests/indicator.test.ps1 -IndicatorSetup $env:INDICATOR_SETUP -PreviousArchive $env:PREVIOUS_DICTATION_ASAR -Smoke
-```
+~~~powershell
+powershell -NoProfile -File tests/overlay.test.ps1
+powershell -NoProfile -File tests/indicator.test.ps1 -IndicatorSetup $env:INDICATOR_SETUP -Smoke
+powershell -NoProfile -File tests/indicator.test.ps1 -IndicatorSetup $env:INDICATOR_SETUP -LegacyDictation $env:DICTATION_111 -Indicator011 $env:INDICATOR_011 -Indicator012 $env:INDICATOR_012 -RandomSteps 28
+~~~
 
 ## Troubleshooting
 

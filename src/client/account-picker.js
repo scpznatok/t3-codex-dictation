@@ -1,3 +1,4 @@
+// Overlay v1 owns codex-lab.js and its sibling icon. Keep the icon URL relative.
 export function dictationIcon({ jsx }, size = 16) {
   return jsx("img", {
     src: new URL("./codex-dictation.svg", import.meta.url).href,

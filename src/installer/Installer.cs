@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -8,6 +9,7 @@ using System.Security.Cryptography;
 enum Operation { Install, Update, Uninstall }
 
 sealed class Target {
+    public Overlay Data;
     public readonly string Version, Exe, App, Original, Server, Resource;
     public Target(string version, string exe, string app, string original, string server, string resource) {
         Version = version;
@@ -19,25 +21,13 @@ sealed class Target {
     }
 }
 
-sealed class IndicatorPair {
-    public readonly string Base, Combined, Resource;
-    public IndicatorPair(string basis, string combined, string resource) {
-        Base = basis;
-        Combined = combined;
-        Resource = resource;
-    }
-}
-
 static class Installer {
-    const string FirstRelease = "d6849c4a677aee09143161d9ba7085d39b92cac9b210ef090646953bc056cbac";
-    const string LastBuild = "d0b2f63938cccecf79364187c96217862cdf524d322cd7f525cbf3be3c67a2af";
-    const string Previous = "3590b14bb5d5ef1236db8fc8c5da957de8715e5253366a916a73feb9aea2069c";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public static readonly string Official = Path.Combine(Local, "Programs", "t3code");
     public const string Binary = "T3 Code (Beta).exe";
     static string Hex(byte[] data) { return BitConverter.ToString(data).Replace("-", "").ToLowerInvariant(); }
     static string Checksum(string file) {
-        using (var sha = SHA256.Create())
+        using (var sha = new SHA256CryptoServiceProvider())
         using (var input = File.OpenRead(file)) return Hex(sha.ComputeHash(input));
     }
 
@@ -63,19 +53,72 @@ static class Installer {
             throw new SetupError("Choose a folder without symbolic links", "Вибери папку програми без символічних посилань");
     }
 
-    static bool CanUpdate(Target target, string hash) {
-        return target.Version == "0.1.18" && (hash == Previous || hash == LastBuild || hash == FirstRelease);
-    }
-
     public static Operation Detect(string folder) {
         Target target;
         return Inspect(folder, out target);
     }
 
+    static string Prefix(int owner) {
+        return owner == Overlay.Usage ? ".usage-indicator" : ".codex-dictation";
+    }
+
+    static bool Legacy(string id, int owner) {
+        if (owner == Overlay.Usage)
+            return id == "8eef09b8a3d4e361bb6dfc6afe468fbf77774e4c813804ddfe33b01668c7e802"
+                || id == "e356c2c10f9153c1305d8189f46f1ba519ad64ba1ab1feea179b9cdd9324735e";
+        return id == "96db0b5ad5e959a98a053f9000b3e7ea48b5187bfe44b9feb211457ab6871b82"
+            || id == "d678f6fc1536a82b538209de063cc53d9aadc8e44d0123293ce1fff522ba66dd"
+            || id == "ec43a3353198a96907d0ffb5bc8f9f149d07abc75d3938b572a9da61ab269e6d";
+    }
+
+    static byte[] Entropy(int owner) {
+        return Encoding.ASCII.GetBytes("T3-overlay-v1:" + Payload.Clean + Prefix(owner));
+    }
+
+    static string[] Receipt(string path, int owner) {
+        if (!File.Exists(path)) return new string[0];
+        Regular(path);
+        if (new FileInfo(path).Length > 4096) throw Invalid();
+        try {
+            byte[] bytes = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy(owner), DataProtectionScope.CurrentUser);
+            string[] entries = Encoding.ASCII.GetString(bytes).Split(',');
+            if (entries.Length > 2) throw Invalid();
+            foreach (string entry in entries)
+                if (!System.Text.RegularExpressions.Regex.IsMatch(entry, @"\A[a-f0-9]{64}\z")) throw Invalid();
+            return entries;
+        } catch (CryptographicException) { throw Invalid(); }
+    }
+
+    static SetupError Invalid() {
+        return new SetupError("Unverified installation or conflicting changes", "Не вдалося перевірити збірку або виявлено конфлікт змін");
+    }
+
     internal static Operation Inspect(string folder, out Target target) {
-        string current;
-        IndicatorPair pair;
-        return Inspect(LocalFolder(folder), out target, out current, out pair);
+        folder = LocalFolder(folder);
+        string resources = Resources(folder);
+        string file = Path.Combine(resources, "server.asar");
+        string exe = Path.Combine(folder, Binary), app = Path.Combine(resources, "app.asar");
+        Regular(file); Regular(exe); Regular(app);
+        string desktop = Checksum(exe), application = Checksum(app);
+        foreach (Target candidate in Payload.Candidates) {
+            if (candidate.Exe != desktop || candidate.App != application) continue;
+            target = candidate;
+            string hash = Checksum(file);
+            if (hash == candidate.Original) return Operation.Install;
+            if (hash == candidate.Server) return Operation.Uninstall;
+        }
+        if (desktop != Payload.Exe || application != Payload.App) throw Invalid();
+        Overlay data;
+        using (var stream = File.OpenRead(file)) data = Overlay.Read(stream);
+        foreach (int owner in new[]{Overlay.Voice, Overlay.Usage}) {
+            if ((data.Mask & owner) == 0) continue;
+            string id = data.Identity(owner);
+            string[] entries = Receipt(file + Prefix(owner) + ".receipt", owner);
+            if (!Legacy(id, owner) && Array.IndexOf(entries, id) < 0) throw Invalid();
+        }
+        target = new Target("0.1.18", desktop, application, Payload.Clean, null, null) { Data = data };
+        if ((data.Mask & Payload.Owner) == 0) return Operation.Install;
+        return data.Current ? Operation.Uninstall : Operation.Update;
     }
 
     static string LocalFolder(string folder) {
@@ -92,59 +135,6 @@ static class Installer {
         for (var dir = new DirectoryInfo(resources); dir != null; dir = dir.Parent)
             Regular(dir.FullName);
         return resources;
-    }
-
-    static IndicatorPair PairFor(string basis) {
-        foreach (var pair in Payload.Pairs)
-            if (pair.Base == basis) return pair;
-        throw new SetupError("No compatible Usage Indicator patch for this version",
-                             "Для цієї версії немає сумісного патча Usage Indicator");
-    }
-
-    static Operation Inspect(string folder, out Target target, out string current, out IndicatorPair pair) {
-        string resources = Resources(folder);
-        string file = Path.Combine(resources, "server.asar");
-        foreach (string path in new[] {Path.Combine(folder, Binary), Path.Combine(resources, "app.asar"), file})
-            Regular(path);
-        string exe = Checksum(Path.Combine(folder, Binary));
-        string app = Checksum(Path.Combine(resources, "app.asar"));
-        current = Checksum(file);
-        foreach (Target item in Payload.Targets) {
-            if (item.Exe != exe || item.App != app) continue;
-            target = item;
-            pair = null;
-            string basis = current;
-            if (item.Version == "0.1.18") {
-                foreach (var candidate in Payload.Pairs) {
-                    if (candidate.Combined != current) continue;
-                    pair = candidate;
-                    basis = pair.Base;
-                    if (basis != item.Server) PairFor(item.Server);
-                    break;
-                }
-            }
-            if (basis == item.Server) return Operation.Uninstall;
-            if (basis == item.Original) return Operation.Install;
-            if (CanUpdate(item, basis)) return Operation.Update;
-        }
-        throw new SetupError("Unsupported T3 Code build or modified files", "Непідтримувана збірка T3 Code або змінені файли");
-    }
-
-    static void Verify(string path, string expected) {
-        Regular(path);
-        if (Checksum(path) != expected)
-            throw new SetupError("Couldn’t verify the files", "Не вдалося перевірити файли");
-    }
-
-    static void CheckBackup(string path, string clean, IndicatorPair peer) {
-        if (!File.Exists(path)) throw new SetupError("Backup not found", "Не знайдено резервної копії");
-        Regular(path);
-        string hash = Checksum(path);
-        if (hash == clean) return;
-        if (peer != null && hash == peer.Base)
-            throw new SetupError("Remove Usage Indicator with its setup and reinstall it with version 0.1.1",
-                                 "Видали Usage Indicator його інсталятором і встанови знову через версію 0.1.1");
-        throw new SetupError("The backup is damaged", "Резервна копія пошкоджена");
     }
 
     static void CheckStopped(string folder) {
@@ -173,66 +163,100 @@ static class Installer {
 
     static void ApplyLocked(string folder, Operation operation) {
         CheckStopped(folder);
-        Target target;
-        string current;
-        IndicatorPair peer;
-        Operation detected = Inspect(folder, out target, out current, out peer);
-        if (detected != operation && !(detected == Operation.Update && operation == Operation.Uninstall))
-            throw new SetupError("Select the folder again to check for changes", "Вибери папку повторно");
         bool restore = operation == Operation.Uninstall;
-        string file = Path.Combine(folder, "resources", "server.asar");
-        string backup = file + ".codex-dictation.original";
-        if (target.Version != "0.1.18") backup += "." + target.Version;
-        string other = file + ".usage-indicator.original";
-        if (peer != null) CheckBackup(other, target.Original, peer);
-        bool create = operation == Operation.Install && !File.Exists(backup);
-        if (!create) CheckBackup(backup, target.Original, null);
-
+        string file = Path.Combine(folder,"resources","server.asar");
+        Regular(file);
+        string original = Checksum(file);
+        Target target;
+        Operation detected = Inspect(folder, out target);
+        if (detected != operation && !(restore && detected == Operation.Update)) throw Invalid();
+        if (target.Data == null) {
+            ApplyCandidate(folder, file, target, restore);
+            return;
+        }
+        string backup = file + Prefix(Payload.Owner) + ".original";
+        string receipt = file + Prefix(Payload.Owner) + ".receipt";
         string stage = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        string intermediate = stage + ".dictation";
-        string saved = stage + ".backup";
-        string clean = create ? (peer == null ? file : other) : backup;
-        string next = restore ? target.Original : target.Server;
-        bool created = false, replaced = false;
+        Overlay data = target.Data;
+        const int peer = Overlay.Usage;
+        string peerId = (data.Mask & peer) == 0 ? null : data.Identity(peer);
+        string previous = detected == Operation.Install ? null : data.Identity(Payload.Owner);
+        if (File.Exists(backup)) {
+            Regular(backup);
+            if (Checksum(backup) != Payload.Clean)
+                throw new SetupError("The backup is damaged", "Резервна копія пошкоджена");
+        } else if (previous != null) throw new SetupError("Backup not found", "Не знайдено резервної копії");
+        Receipt(receipt, Payload.Owner);
         try {
-            // Always reconstruct in canonical order, even when Indicator was first.
-            if (peer == null) {
-                if (restore) File.Copy(clean, stage);
-                else Patch(target.Resource, clean, stage);
-            } else {
-                var destination = PairFor(next);
-                if (!restore) {
-                    Patch(target.Resource, clean, intermediate);
-                    Verify(intermediate, target.Server);
+            using (var source = File.OpenRead(file)) {
+                if (!File.Exists(backup)) {
+                    using (var output = Create(stage+".backup")) data.Write(source,output,0);
+                    if (Checksum(stage+".backup") != Payload.Clean) throw Invalid();
                 }
-                Patch(destination.Resource, restore ? clean : intermediate, stage);
-                next = destination.Combined;
+                data.SetLocal(!restore);
+                using (var output = Create(stage)) data.Write(source,output,data.Mask);
             }
-            Verify(stage, next);
-            if (create) {
-                File.Copy(clean, saved);
-                Verify(saved, target.Original);
-                File.Move(saved, backup);
-                created = true;
+            Overlay verified;
+            using (var input = File.OpenRead(stage)) verified = Overlay.Read(input);
+            if (verified.Mask != data.Mask || (!restore && !verified.Current) ||
+                (peerId != null && peerId != verified.Identity(peer))) throw Invalid();
+            string result = Checksum(stage);
+            if (verified.Mask == 0 && result != Payload.Clean) throw Invalid();
+            if (File.Exists(stage+".backup")) File.Move(stage+".backup",backup);
+            if (!restore) {
+                // Both identities remain recognizable if replacement is interrupted.
+                string ids = data.Identity(Payload.Owner) + (previous == null ? "" : "," + previous);
+                byte[] bytes = ProtectedData.Protect(Encoding.ASCII.GetBytes(ids), Entropy(Payload.Owner), DataProtectionScope.CurrentUser);
+                using (var output = Create(stage+".receipt")) output.Write(bytes,0,bytes.Length);
+                if (File.Exists(receipt)) File.Replace(stage+".receipt",receipt,null);
+                else File.Move(stage+".receipt",receipt);
             }
-            CheckBackup(backup, target.Original, null);
-            if (peer != null) CheckBackup(other, target.Original, peer);
             CheckStopped(folder);
-            Verify(file, current);
-            File.Replace(stage, file, null);
-            replaced = true;
-            Verify(file, next);
+            Regular(backup);
+            Regular(file);
+            if (Checksum(backup) != Payload.Clean || Checksum(file) != original) throw Invalid();
+            File.Replace(stage,file,null);
+            if (Checksum(file) != result) throw Invalid();
             if (restore) {
-                CheckBackup(backup, target.Original, null);
+                if (File.Exists(receipt)) File.Delete(receipt);
                 File.Delete(backup);
             }
         } finally {
-            foreach (string temp in new[] {stage, intermediate, saved})
-                if (File.Exists(temp)) File.Delete(temp);
-            if (created && !replaced && File.Exists(file) && Checksum(file) == current) {
-                CheckBackup(backup, target.Original, null);
-                File.Delete(backup);
-            }
+            foreach (string path in new[]{stage,stage+".backup",stage+".receipt"})
+                if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    // Other desktop builds retain the standalone, exact-hash delta format.
+    static void ApplyCandidate(string folder, string file, Target target, bool restore) {
+        string backup = file + ".codex-dictation.original." + target.Version;
+        string stage = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        bool saved = File.Exists(backup);
+        if (saved) Verify(backup, target.Original);
+        else if (restore) throw Invalid();
+        string next = restore ? target.Original : target.Server;
+        try {
+            if (restore) File.Copy(backup, stage);
+            else Patch(target.Resource, file, stage);
+            Verify(stage, next);
+            CheckStopped(folder);
+            Verify(file, restore ? target.Server : target.Original);
+            File.Replace(stage, file, saved ? null : backup);
+            Verify(file, next);
+            Verify(backup, target.Original);
+            if (restore) File.Delete(backup);
+        } finally {
+            if (File.Exists(stage)) File.Delete(stage);
+        }
+    }
+
+    static void Verify(string path, string expected) {
+        Regular(path);
+        if (Checksum(path) != expected)
+            throw new SetupError("Couldn’t verify the files", "Не вдалося перевірити файли");
+    }
+
+    static FileStream Create(string path) {
+        return new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
     }
 }

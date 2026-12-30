@@ -1,3 +1,4 @@
+import copy
 import gzip
 import json
 import os
@@ -6,39 +7,55 @@ import struct
 import subprocess
 from pathlib import Path
 
-from asar import digest, expected, root, t3_dir
+from asar import Archive, digest, expected, root, t3_dir
 from bundle import build
+from patches import ASSETS, BASE, changes
 
 APP_SHA = "7f949843f2434a84b143b3c18a49194a20d72a9e9158f119b18f93fc9adce172"
 
 
 EXE_SHA = "9ddc9f4131ede8045868d3e3741e9d4039fbe894c7219f7ea5468bd6e1f03233"
-INDICATOR_SHA = "929a5d04253a2d7ec777250ab8bc9b97c9c4a4feb60505abc3ee127451d8a71b"
+
+VOICE = [
+    ASSETS + "_chat.settings.voice--Uqj1x9e.js",
+    ASSETS + "ownerWindow-yERPV0Qm.js",
+    BASE + "settings-BKXS4M28.mjs",
+    BASE + "server.mjs",
+    BASE + "accounts.mjs",
+    BASE + "transcribe.mjs",
+    ASSETS + "codex-lab.js",
+    ASSETS + "codex-dictation.svg",
+]
+INDICATOR = [ASSETS + "ChatView-C7QGXF8Z.js", ASSETS + "usage-indicator.js", ASSETS + "usage-windows.js"]
 
 
-def indicator_pairs(out: Path, resources: list[str], server: str) -> list[str]:
-    folder = root / "compatibility/indicator-0.1.1"
-    raw = (folder / "compatibility.json").read_bytes()
-    if digest(raw) != INDICATOR_SHA:
-        raise ValueError("Unexpected Indicator manifest")
-    manifest = json.loads(raw)
-    if (manifest["exe"], manifest["app"], manifest["clean"]) != (EXE_SHA, APP_SHA, expected):
-        raise ValueError("Indicator desktop mismatch")
-    pairs = []
-    for row in manifest["targets"]:
-        name = row["resource"]
-        delta = (folder / f"{name}.gz").read_bytes()
-        if digest(delta) != row["delta"]:
-            raise ValueError(f"Indicator delta mismatch: {name}")
-        # Old combinations are detection-only. Never install an older Dictation.
-        if row["original"] in (expected, server):
-            path = out / f"indicator-{name}.gz"
-            path.write_bytes(delta)
-            resources.append(f"/resource:{path},indicator-{name}")
-        pairs.append(
-            f'new IndicatorPair("{row["original"]}", "{row["indicator"]}", "indicator-{name}")'
-        )
-    return pairs
+def template(tree: dict, mask: int) -> bytes:
+    # Only the eleven owned file nodes are variable. Everything else is literal.
+    result = copy.deepcopy(tree)
+    for index, path in enumerate(VOICE + INDICATOR):
+        if not mask & (1 if index < len(VOICE) else 2):
+            continue
+        node = result
+        *folders, name = path.split("/")
+        for folder in folders:
+            node = node["files"][folder]
+        node["files"][name] = f"@slot{index}@"
+    return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def write_overlay(out: Path, source: Path) -> tuple[int, str]:
+    base = Archive(source.read_bytes())
+    slots = list(changes(base, offline=False))
+    if [path for path, _ in slots] != VOICE:
+        raise ValueError("Unexpected Dictation file ownership or ordering")
+    if not all(blob for _, blob in slots) or sum(len(blob) for _, blob in slots) > 64 * 1024**2:
+        raise ValueError("Invalid overlay size")
+    with gzip.GzipFile(filename=str(out / "overlay.gz"), mode="wb", mtime=0) as stream:
+        for data in [*(template(base.tree, mask) for mask in range(4)),
+                     *(blob for _, blob in slots)]:
+            stream.write(struct.pack("<i", len(data)))
+            stream.write(data)
+    return len(base.payload), digest(base.payload)
 
 
 def targets():
@@ -81,29 +98,33 @@ def package():
         name = f"server{index}"
         exe = digest((folder / "T3 Code (Beta).exe").read_bytes())
         app = digest((folder / "resources/app.asar").read_bytes())
-        if index == 0 and (app != APP_SHA or exe != EXE_SHA):
-            raise ValueError("Unexpected T3 Code desktop files")
+        if index == 0:
+            if app != APP_SHA or exe != EXE_SHA:
+                raise ValueError("Unexpected T3 Code desktop files")
+            length, base_hash = write_overlay(out, folder / "resources/server.asar")
+            resources.append(f"/resource:{out / 'overlay.gz'},overlay")
+            continue
         result = build(
             offline=False, source=folder / "resources/server.asar", checksum=checksum
         )
         server = write_delta(out, name, result, folder)
-        if index == 0:
-            pairs = indicator_pairs(out, resources, server)
         rows.append(
             f'new Target("{version}", "{exe}", "{app}", "{checksum}", "{server}", "{name}")'
         )
         resources.append(f"/resource:{out / name}.gz,{name}")
-    version = os.environ.get("DICTATION_VERSION", "1.1.1")
+    version = os.environ.get("DICTATION_VERSION", "1.2.0")
     if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
         raise ValueError("Invalid product version")
     (out / "Version.cs").write_text(
         'using System.Reflection;\n[assembly: AssemblyProduct("Codex Dictation")]\n'
         '[assembly: AssemblyTitle("Codex Dictation")]\n'
         f'[assembly: AssemblyVersion("{version}.0")]\n[assembly: AssemblyFileVersion("{version}.0")]\n'
-        "static class Payload { public static readonly Target[] Targets = {"
+        'static class Payload {\n'
+        f' public const string Exe="{EXE_SHA}", App="{APP_SHA}", Clean="{expected}";\n'
+        f' public const int Owner=1, Length={length};\n'
+        f' public const string BaseHash="{base_hash}";\n'
+        " public static readonly Target[] Candidates = {"
         + ", ".join(rows)
-        + "}; public static readonly IndicatorPair[] Pairs = {"
-        + ", ".join(pairs)
         + "}; }"
     )
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -117,6 +138,8 @@ def package():
             "/win32icon:assets\\icon.ico",
             "/out:dist\\Codex Dictation Setup.exe",
             *resources,
+            "src\\installer\\Overlay.cs",
+            "/reference:System.Security.dll",
             "build\\Version.cs",
             "/resource:src\\installer\\Setup.xaml,layout",
             "/resource:assets\\icon.ico,logo",

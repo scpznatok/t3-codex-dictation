@@ -3,5 +3,3 @@
 # Preserve the original icon bytes for archive version detection.
 assets/icon.svg -text whitespace=cr-at-eol
 *.png binary
-*.gz binary
-compatibility/*/compatibility.json -text whitespace=cr-at-eol

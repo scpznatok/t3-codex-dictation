@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import sys
 import tempfile
 import unittest
@@ -14,31 +13,29 @@ from patches import locate, replace_once
 
 
 class CompatibilityTests(unittest.TestCase):
-    def test_indicator_pin_and_resource_selection(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            relative = Path("compatibility/indicator-0.1.1")
-            folder = root / relative
-            shutil.copytree(build.root / relative, folder)
-            manifest = folder / "compatibility.json"
-            targets = json.loads(manifest.read_bytes())["targets"]
-            clean = next(row for row in targets if row["original"] == build.expected)
-            other = next(row for row in targets if row != clean)
-            resources = []
-            with patch.object(build, "root", root):
-                pairs = build.indicator_pairs(root, resources, other["original"])
-                self.assertEqual(len(pairs), len(targets))
-                self.assertEqual(
-                    {item.rsplit(",", 1)[1] for item in resources},
-                    {"indicator-" + row["resource"] for row in (clean, other)},
-                )
-                delta = folder / (other["resource"] + ".gz")
-                delta.write_bytes(delta.read_bytes()[:-1])
-                with self.assertRaisesRegex(ValueError, "delta mismatch"):
-                    build.indicator_pairs(root, [], other["original"])
-                manifest.write_bytes(manifest.read_bytes() + b" ")
-                with self.assertRaisesRegex(ValueError, "Unexpected Indicator manifest"):
-                    build.indicator_pairs(root, [], other["original"])
+    def test_overlay_templates(self):
+        tree = {"files": {}}
+        self.assertEqual((len(build.VOICE), len(build.INDICATOR)), (8, 3))
+        self.assertEqual(len(set(build.VOICE + build.INDICATOR)), 11)
+        for path in build.VOICE + build.INDICATOR:
+            node = tree
+            for part in path.split("/")[:-1]:
+                node = node["files"].setdefault(part, {"files": {}})
+        for mask in range(4):
+            template = build.template(tree, mask)
+            for index in range(11):
+                self.assertEqual(template.count(f'"@slot{index}@"'.encode()),
+                                 int(bool(mask & (1 if index < 8 else 2))))
+        self.assertNotIn("@slot", json.dumps(tree))
+
+    def test_overlay_rejects_wrong_ownership(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(build, "Archive"):
+            source = Path(tmp) / "clean"
+            source.write_bytes(b"test")
+            for paths in [build.VOICE[:-1], build.VOICE[::-1], build.VOICE + build.INDICATOR]:
+                with patch.object(build, "changes", return_value=[(p, b"x") for p in paths]):
+                    with self.assertRaisesRegex(ValueError, "ownership"):
+                        build.write_overlay(Path(tmp), source)
 
     def setUp(self):
         self.release = {
