@@ -292,6 +292,60 @@ Object.assign(env, {
           .locator("option:checked")
           .filter({ hasText: "Codex CLI" })
           .waitFor({ state: "attached", timeout: 3000 });
+        const phone = page.getByRole("switch", { name: /Phone Dictation/ });
+        if (await phone.isChecked()) throw Error("Phone default must be off");
+        const capturePicker = async (state) => {
+          for (const colorScheme of ["light", "dark"]) {
+            await page.emulateMedia({ colorScheme });
+            await page.locator("dialog:open").screenshot({
+              path: "build/phone-" + colorScheme + "-" + state + ".png",
+              animations: "disabled",
+            });
+          }
+        };
+        await capturePicker("off");
+        const launch = page.getByRole("button", { name: /Save and open guide/ });
+        if (await launch.count()) throw Error("Guide offered when off");
+        await phone.focus();
+        await page.keyboard.press("Space");
+        await phone.evaluate((node) => node.blur());
+        await capturePicker("on");
+        await launch.click();
+        const guide = page.locator("dialog.cd-guide");
+        await guide.waitFor({ timeout: 4000 });
+        const checkStep = async (index) => {
+          await guide.getByText("Step " + index + " of 7").waitFor({ timeout: 2500 });
+          await guide.locator("img").evaluate(async (img) => {
+            await img.decode();
+            if (!img.src.startsWith("data:image/jpeg;") || img.naturalWidth !== 589)
+              throw Error("Missing offline screenshot");
+          });
+        };
+        for (let i = 1; i <= 7; i++) {
+          await checkStep(i);
+          if (i === 7) break;
+          await guide.getByRole("button", { name: "Next →" }).click();
+        }
+        await guide.screenshot({ path: "build/guide-dark.png" });
+        await guide.getByRole("button", { name: "Done ✓" }).click();
+        await page.getByRole("button", { name: /How to set up your phone/ }).click();
+        await checkStep(1);
+        await page.keyboard.press("ArrowRight");
+        await checkStep(2);
+        await page.keyboard.press("ArrowLeft");
+        await checkStep(1);
+        await page.keyboard.press("Escape");
+        await guide.waitFor({ state: "hidden", timeout: 2500 });
+        await page.getByRole("button", { name: "Switch to Ukrainian" }).click();
+        await page.getByRole("button", { name: /Як налаштувати телефон/ }).click();
+        await page.emulateMedia({ colorScheme: "light" });
+        await guide.getByRole("button", { name: "Виберіть Codex Dictation" }).click();
+        await guide.getByText("Крок 6 з 7").waitFor({ timeout: 3000 });
+        await guide.screenshot({ path: "build/guide-light.png" });
+        await guide.getByRole("button", { name: "До налаштувань" }).click();
+        await page.getByText("English", { exact: true }).last().click();
+        await page.emulateMedia({ colorScheme: "dark" });
+        console.log("Offline phone guide OK");
         await picker.selectOption({ label: "T3 Code (acc1)" });
         await page.getByRole("button", { name: action }).click();
         await change.click({ timeout: 4000 });
@@ -299,6 +353,7 @@ Object.assign(env, {
           .locator("option:checked")
           .filter({ hasText: "T3 Code (acc1)" })
           .waitFor({ state: "attached", timeout: 3000 });
+        if (!(await phone.isChecked())) throw Error("Phone setting lost");
         await page.getByRole("button", { name: "Cancel" }).click();
         await change.click({ timeout: 4000 });
         await picker.waitFor({ state: "visible" });
@@ -311,7 +366,7 @@ Object.assign(env, {
         await page.getByRole("button", { name: "Cancel" }).focus();
         await page.keyboard.press("Escape");
       }
-      const result = await page.evaluate(async () => {
+      const result = await page.evaluate(async ({ fixture, m4a }) => {
         const options = new TextEncoder().encode(
           JSON.stringify({
             speechLanguage: "auto",
@@ -328,6 +383,47 @@ Object.assign(env, {
           true,
         );
         body.set(options, 4);
+        const request = async (path, init) => {
+          const res = await fetch("/api/voice/" + path, init);
+          if (!res.ok) throw Error(path + " failed " + res.status);
+          return path === "models/prepare" ? null : res.json();
+        };
+        const id = "codex-dictation";
+        const list = (await request("models")).models;
+        if (list.some((m) => m.id === id) !== fixture)
+          throw Error("Unexpected phone model visibility");
+        if (fixture) {
+          const selected = await request("models/select", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ modelId: id }),
+          });
+          if (!selected.models.find((m) => m.active && m.id === id))
+            throw Error("Phone selection failed");
+          const status = await request("status");
+          if (status.modelId !== id || status.state !== "ready" || status.supportsStreaming)
+            throw Error("Phone status failed");
+          await request("models/prepare", { method: "POST" });
+          const result = await request("transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body,
+          });
+          if (result.text !== "Offline WAV received") throw Error("Phone WAV");
+          for (const [flag, samples] of [[0, new Uint8Array(64000)], [0x40000000, m4a]]) {
+            if (!samples) continue;
+            const data = new Uint8Array(4 + options.length + samples.length);
+            new DataView(data.buffer).setUint32(0, flag + options.length, true);
+            data.set(options, 4);
+            data.set(samples, 4 + options.length);
+            const reply = await request("transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: data,
+            });
+            if (reply.text !== result.text) throw Error("Phone audio conversion");
+          }
+        }
         const response = await fetch(
           "/api/voice/cloud/codex-dictation/transcribe",
           {
@@ -342,10 +438,29 @@ Object.assign(env, {
           tested: reply.text === "Offline WAV received",
           denied: !response.ok && reply.reason === "unavailable",
         };
+      }, {
+        fixture,
+        m4a: process.env.DICTATION_TEST_M4A
+          ? Array.from(fs.readFileSync(process.env.DICTATION_TEST_M4A))
+          : null,
       });
       console.log("Native API", mode, result);
       if (fixture ? !result.tested : !result.denied)
         throw Error("Native transcription route failed");
+      if (fixture) {
+        await page.getByRole("button", { name: "Change ChatGPT account" }).click();
+        await page.getByText("Phone Dictation", { exact: true }).click();
+        if (await page.getByRole("switch", { name: "Phone Dictation" }).isChecked())
+          throw Error("Phone label did not toggle the switch");
+        await page.getByRole("button", { name: action }).click();
+        await page.locator("dialog:open").waitFor({ state: "hidden" });
+        await page.evaluate(async () => {
+          const response = await fetch("/api/voice/models");
+          if ((await response.json()).models.some((m) => m.id === "codex-dictation"))
+            throw Error("Phone model still offered after revocation");
+        });
+        console.log("Phone Dictation revoked");
+      }
     } else await page.keyboard.press("Escape");
     await page
       .getByText("OpenAI", { exact: true })

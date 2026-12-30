@@ -39,6 +39,7 @@ const messages = {
 const localeKey = "codex-dictation.language";
 export function setupDialog(runtime, React, select, prepare, load, save) {
   const { jsx, jsxs } = runtime;
+  const PhoneGuide = makePhoneGuide(runtime, React);
   return function AccountPicker({ environment, close }) {
     const ref = React.useRef(null);
     const connection = prepare(environment.environmentId);
@@ -47,6 +48,9 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
     );
     const tr = (en, ua) => (uk ? ua : en);
     const [accounts, setAccounts] = React.useState([]);
+    const [phone, setPhone] = React.useState(false);
+    const [savedPhone, setSavedPhone] = React.useState(null);
+    const [guide, setGuide] = React.useState(false);
     const [choice, choose] = React.useState("");
     const [message, setMessage] = React.useState("loading");
     const [busy, setBusy] = React.useState(false);
@@ -61,6 +65,8 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
       }
       const data = JSON.parse(result.dictationProfiles);
       setLocal(true);
+      setPhone(data.phone === true);
+      setSavedPhone(data.phone ? data.active : null);
       setAccounts(data.accounts);
       choose(data.active || data.accounts[0]?.id || "");
       setMessage(data.accounts.length ? "" : "empty");
@@ -91,16 +97,22 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
       }
     }
 
-    async function apply(id) {
+    async function apply(id, openGuide = false) {
       const attempt = id === "login" ? { id: crypto.randomUUID() } : null;
       setLogin(attempt);
       setBusy(true);
       setMessage(attempt ? "" : "saving");
       try {
-        await save(connection, attempt ? "login:" + attempt.id : id);
+        await save(connection, attempt ? "login:" + attempt.id : phone ? "phone:" + id : id);
         if (attempt) {
           if (!attempt.cancelled) await refresh();
           else setMessage("");
+          return;
+        }
+        setSavedPhone(phone ? id : null);
+        if (openGuide) {
+          setMessage("");
+          setGuide(true);
           return;
         }
         select({
@@ -220,6 +232,85 @@ export function setupDialog(runtime, React, select, prepare, load, save) {
               "+ Увійти в інший акаунт",
             ),
           }),
+        accounts.length > 0 &&
+          jsxs("div", {
+            className: "block rounded-xl border",
+            style: {
+              marginTop: 18,
+              padding: "12px 14px",
+              background: phone ? "rgba(124, 100, 240, .09)" : "color-mix(in srgb, currentColor 3%, transparent)",
+              borderColor: phone ? "rgba(124, 100, 240, .48)" : undefined,
+              cursor: busy ? "default" : "pointer",
+            },
+            children: [
+              jsx("style", {
+                children: `
+                  .codex-phone { appearance:none; flex:none; margin:0; width:40px; height:23px;
+                    border-radius:20px; background:#85858f; padding:3px; cursor:inherit }
+                  .codex-phone:checked { background:#694ee5 }
+                  .codex-phone::before { content:""; display:block; width:17px; height:17px;
+                    border-radius:50%; background:white; box-shadow:0 1px 3px #0004 }
+                  .codex-phone:checked::before { transform:translateX(17px) }
+                  .codex-phone:focus-visible { outline:2px solid #907aff; outline-offset:3px }
+                  @media (prefers-reduced-motion:no-preference) {
+                    .codex-phone { transition:background-color .16s }
+                    .codex-phone::before { transition:transform .16s }
+                  }
+                  @media (forced-colors:active) {
+                    .codex-phone { appearance:auto }
+                    .codex-phone::before { display:none }
+                  }`,
+              }),
+              jsxs("label", {
+                className: "flex items-center font-medium",
+                style: { gap: 8 },
+                children: [
+                  jsx("svg", {
+                    width: 17, height: 17, viewBox: "0 0 24 24",
+                    fill: "none", stroke: "currentColor", strokeWidth: 1.8,
+                    strokeLinecap: "round", "aria-hidden": true,
+                    children: jsx("path", {
+                      d: "M7.5 2h9A2.5 2.5 0 0 1 19 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19.5v-15A2.5 2.5 0 0 1 7.5 2ZM11 18.5h2",
+                    }),
+                  }),
+                  jsx("span", {
+                    id: "phone-label",
+                    style: { flex: 1 },
+                    children: tr("Phone Dictation", "Диктування з телефона"),
+                  }),
+                  jsx("input", {
+                    type: "checkbox",
+                    role: "switch",
+                    className: "codex-phone",
+                    checked: phone,
+                    disabled: busy,
+                    "aria-labelledby": "phone-label",
+                    "aria-describedby": "phone-description",
+                    onChange: (event) => setPhone(event.target.checked),
+                  }),
+                ],
+              }),
+              jsx("span", {
+                id: "phone-description",
+                className: "block text-muted-foreground",
+                style: { fontSize: 13, marginTop: 6, lineHeight: 1.45 },
+                children: tr(
+                  "Allow paired T3 clients with control access to send audio to ChatGPT through this account.",
+                  "Дозволити підключеним клієнтам T3 із правом керування надсилати аудіо в ChatGPT через цей акаунт.",
+                ),
+              }),
+              phone && jsx("button", {
+                className: "bg-background border rounded-lg",
+                style: { width: "100%", marginTop: 12, padding: "8px 12px", borderColor: "#9985ff66" },
+                disabled: busy || !choice,
+                onClick: () => savedPhone === choice ? setGuide(true) : apply(choice, true),
+                children: savedPhone === choice
+                  ? tr("How to set up your phone →", "Як налаштувати телефон →")
+                  : tr("Save and open guide →", "Зберегти й відкрити інструкцію →"),
+              }),
+            ],
+          }),
+        guide && jsx(PhoneGuide, { tr, dismiss: () => setGuide(false) }),
         login &&
           jsxs("dialog", {
             ref: overlay,

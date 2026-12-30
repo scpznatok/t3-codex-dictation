@@ -49,12 +49,44 @@ Use the key icon beside the provider to switch accounts. The choice applies acro
 
 **Language** is automatic for speech. The installer and account picker each have an English/Ukrainian interface switch. Changing the interface language has no effect on recognition.
 
+### Phone Dictation (experimental)
+
+On Windows, open **Settings > Voice > Codex Dictation**, select your ChatGPT account and turn on **Phone Dictation**. Click **Save and open guide** to follow the steps in English or Ukrainian, or **Use account** to save and close. To reopen the guide, click the key icon beside Codex Dictation and choose **How to set up your phone**.
+
+Keep T3 Code running on the PC. If you haven't paired your phone yet, open **Settings > Sharing & access** on the PC first.
+
+<details>
+<summary><strong>Set up your phone in 7 steps · View screenshots</strong></summary>
+
+The screenshots show an iPhone. Android layouts may differ. Tap any screenshot to enlarge it.
+
+| 1. Open Settings | 2. Open Voice | 3. Select your computer |
+| --- | --- | --- |
+| In T3 Code on your iPhone or Android device, tap the gear icon in the bottom-right corner | Find **Voice** with the microphone icon and tap it | Turn on **Enable dictation**<br><br>Under **Transcribe on**, select your computer. In this example, it’s called **My PC** |
+| [![Settings gear in the bottom bar](docs/screenshots/phone-1.jpg)](docs/screenshots/phone-1.jpg) | [![Voice in Settings](docs/screenshots/phone-2.jpg)](docs/screenshots/phone-2.jpg) | [![My PC under Transcribe on](docs/screenshots/phone-3.jpg)](docs/screenshots/phone-3.jpg) |
+
+| 4. Confirm the connection | 5. Open the model list |
+| --- | --- |
+| Check your computer’s name and tap **Use environment** | Tap the currently selected model below your computer’s name. In this example, it’s **Parakeet Ultra**<br><br>Leave **Raw audio** turned off |
+| [<img src="docs/screenshots/phone-4.jpg" alt="Use environment confirmation" width="260">](docs/screenshots/phone-4.jpg) | [<img src="docs/screenshots/phone-5.jpg" alt="Current model below My PC" width="260">](docs/screenshots/phone-5.jpg) |
+
+| 6. Select Codex Dictation | 7. Test dictation |
+| --- | --- |
+| 1. Type **Codex** in the search bar<br><br>2. Tap **Codex Dictation (ChatGPT Cloud)** when it appears | Make sure **Ready** appears below **Codex Dictation (ChatGPT Cloud)** along with your computer’s name<br><br>You’re all set. Open a chat, tap the microphone and try dictating<br><br>Transcription starts only after you stop recording |
+| [<img src="docs/screenshots/phone-6.jpg" alt="Search for Codex and tap the model" width="260">](docs/screenshots/phone-6.jpg) | [<img src="docs/screenshots/phone-7.jpg" alt="Ready on My PC below Codex Dictation" width="260">](docs/screenshots/phone-7.jpg) |
+
+</details>
+
+The PC must remain online. This virtual entry appears alongside local models, but sends audio to ChatGPT through the PC. Use a trusted connection. Enabling it allows **all paired clients with control access** to select it. The choice applies to that session only. Select it again after restarting the server, changing accounts or reconnecting with a new session. Turn off **Phone Dictation** and save to revoke access.
+
+Dictation has been confirmed on an iPhone connected to a Windows PC. Android has not been verified.
+
 ### Accounts and privacy
 
 - The local adapter looks for file-based ChatGPT sessions in `%USERPROFILE%\.codex` and `%USERPROFILE%\.codex-t3\acc*` folders with numeric suffixes
 - **Sign in with another account** launches the supported T3-managed Codex CLI 0.180.0 build. The CLI stores that separate session under `%LOCALAPPDATA%\CodexDictation\login`
 - The picker receives profile labels and hashed account IDs. The local server reads the selected session to authenticate transcription requests. It saves the selection in `%LOCALAPPDATA%\CodexDictation\selection.json`
-- If the selected profile changes accounts, select it again before dictating. Remote sessions cannot configure or use this adapter
+- If the selected profile changes accounts, select it again before dictating. Only the local desktop can configure the account or enable remote access
 
 ## Update or uninstall
 

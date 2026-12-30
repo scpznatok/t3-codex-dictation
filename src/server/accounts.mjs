@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { createPhone } from "./phone.mjs";
 import { join, normalize } from "node:path";
 import { mkdir, readFile, rename, writeFile, readdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -123,6 +124,7 @@ export async function accountStatus(subject) {
     "codex-dictation": !!active,
     dictationProfiles: JSON.stringify({
       active: active?.id,
+      phone: !!active && !!saved.phoneGrant,
       accounts: await accountLabels(all),
     }),
   };
@@ -157,10 +159,15 @@ export async function configure(subject, id) {
 
       return;
     }
+    const phoneEnabled = id?.startsWith("phone:");
+    if (phoneEnabled) id = id.slice(6);
     const selected = (await profiles()).find((p) => p.id === id);
     if (!selected || uploading) throw Error("Profile changed");
     const temp = selection + "." + randomUUID();
-    await writeFile(temp, JSON.stringify({ id, name: selected.name }), {
+    const previous = await json(selection);
+    const same = previous?.id === id && previous.name === selected.name;
+    const phoneGrant = phoneEnabled ? (same && previous.phoneGrant) || randomUUID() : undefined;
+    await writeFile(temp, JSON.stringify({ id, name: selected.name, phoneGrant }), {
       flag: "wx",
       mode: 0o600,
     });
@@ -177,9 +184,18 @@ export async function configure(subject, id) {
 export async function transcribeDesktop(subject, audio, signal) {
   if (subject !== "desktop-bootstrap" || configuring)
     throw Error("Local desktop authorization required");
+  return upload(audio, signal);
+}
+
+export const phone = createPhone(async () => (await json(selection))?.phoneGrant, upload);
+
+async function upload(audio, signal, grant) {
+  if (configuring) throw Error("Unavailable");
   uploading++;
   try {
     const saved = await json(selection);
+    if (grant !== undefined && saved?.phoneGrant !== grant)
+      throw Error("Phone Dictation unavailable");
     const profile = (await profiles()).find(
       (p) => p.id === saved?.id && p.name === saved.name,
     );

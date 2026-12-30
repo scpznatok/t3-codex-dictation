@@ -112,7 +112,7 @@ def package():
             f'new Target("{version}", "{exe}", "{app}", "{checksum}", "{server}", "{name}")'
         )
         resources.append(f"/resource:{out / name}.gz,{name}")
-    version = os.environ.get("DICTATION_VERSION", "1.2.0")
+    version = os.environ.get("DICTATION_VERSION", "1.3.0")
     if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
         raise ValueError("Invalid product version")
     (out / "Version.cs").write_text(

@@ -1,3 +1,6 @@
+import base64
+import json
+
 from asar import root
 
 BASE = "apps/server/dist/"
@@ -70,11 +73,61 @@ def voice(source):
     return 'import {dictationIcon,setupDialog} from "./codex-lab.js";\n' + source
 
 
+def phone_backend(source):
+    # Keep the existing authorization checks and use T3's own audio decoder.
+    source = replace_once(
+        source, "wJ=N(function*({models:e,...t}){let n=yield*E_;",
+        "phoneCall=fn=>Qd({try:fn,catch:()=>Error(`Phone Dictation unavailable`)})"
+        ".pipe(xl(()=>failEnvironmentInvalidRequest(`speech_unavailable`))),"
+        "wJ=N(function*({models:e,...t}){let n=yield*E_;"
+        "e=yield*phoneCall(()=>phone.list(n,e));",
+    )
+    source = replace_once(
+        source, "transcribe:se,startStream:",
+        "phoneWav:R(`SpeechService.phoneWav`)(function*(audio,encoding){"
+        "const limit=16777216-44;"
+        "if(!audio.byteLength||audio.byteLength>limit*(encoding===`float32`?2:1)"
+        "||(encoding===`m4a`&&!qE(audio)))return yield*failEnvironmentInvalidRequest(`invalid_audio`);"
+        "const decoded=encoding===`m4a`?yield*o(audio,limit):Hd(audio);"
+        "if(L(decoded))return yield*failEnvironmentInvalidRequest(`invalid_audio`);"
+        "return yield*$l({try:()=>XE(decodeSpeechPcm(decoded.value,encoding===`m4a`?`pcm16`:encoding)),"
+        "catch:()=>new SpeechInvalidAudioError({byteLength:audio.byteLength,message:`Invalid audio`})}).pipe(mapSpeechError)"
+        "}),transcribe:se,startStream:",
+    )
+    check = "const caller=yield*E_,grant=yield*phoneCall(()=>phone.selected(caller));"
+    source = replace_once(
+        source, "return yield*u(e.endpoint.identifier),yield*t.status.pipe(mapSpeechError)",
+        "yield*u(e.endpoint.identifier);" + check +
+        "return grant?phone.status:yield*t.status.pipe(mapSpeechError)",
+    )
+    for op, scope in [("prepareModel", ""), ("unloadModel()", ",rg")]:
+        start = "yield*u(e.endpoint.identifier" + scope + ")"
+        end = "yield*t." + op + ".pipe(mapSpeechError)"
+        source = replace_once(source, start + "," + end, start + ";" + check + "if(!grant)" + end)
+    source = replace_once(
+        source, "return yield*u(e.endpoint.identifier,rg),yield*t.selectModel(e.payload.modelId).pipe(mapSpeechError,Y(wJ))",
+        "yield*u(e.endpoint.identifier,rg);const caller=yield*E_;"
+        "if(e.payload.modelId===phone.id){yield*phoneCall(()=>phone.select(caller));"
+        "return yield*t.models(!1).pipe(mapSpeechError,Y(wJ))}"
+        "const result=yield*t.selectModel(e.payload.modelId).pipe(mapSpeechError);"
+        "phone.clear(caller);return yield*wJ(result)",
+    )
+    source = replace_once(
+        source, "let{audio:r,encoding:i,options:a}=n.value;return{text:yield*t.transcribe",
+        "let{audio:r,encoding:i,options:a}=n.value;" + check +
+        "if(grant){const wav=yield*t.phoneWav(r,i);"
+        "const text=yield*phoneCall(signal=>phone.transcribe(caller,grant,wav,signal));"
+        "return{text:applySpeechAliases(text,a.speechCustomWords).trim()}}"
+        "return{text:yield*t.transcribe",
+    )
+    return source
+
+
 def backend(source):
     source = replace_once(
         source,
         "#!/usr/bin/env node\n",
-        '#!/usr/bin/env node\nimport {transcribeDesktop,accountStatus,configure} from "./accounts.mjs";\n\n',
+        '#!/usr/bin/env node\nimport {phone,transcribeDesktop,accountStatus,configure} from "./accounts.mjs";\n\n',
     )
     source = replace_once(
         source,
@@ -97,6 +150,7 @@ def backend(source):
         "yield*u(e.endpoint.identifier);const keys=yield*n.configured(e.query.warm).pipe(xl(e=>TA(`internal_error`,e)));"
         'const principal=yield*E_;if(e.query.warm&&e.query.warm!=="codex-dictation")return keys;const status=yield*Qd({try:()=>accountStatus(principal.subject),catch:()=>Error("Profile unavailable")}).pipe(xl(e=>TA(`internal_error`,e)));return {...keys,...status}',
     )
+    source = phone_backend(source)
     return replace_once(
         source,
         "let d=yield*a(c,(t,n)=>new Zm",
@@ -137,13 +191,22 @@ def changes(archive, *, offline=False):
         (SERVER, backend),
     ]:
         yield path, transform(read(path).decode()).encode()
-    yield (
-        BASE + "accounts.mjs",
-        (
-            root
-            / ("tests/fixtures/accounts.mjs" if offline else "src/server/accounts.mjs")
-        ).read_bytes(),
-    )
+    # Inline the helper to preserve the eight file slots in overlay v1.
+    accounts = "tests/fixtures/accounts.mjs" if offline else "src/server/accounts.mjs"
+    yield BASE + "accounts.mjs", replace_once(
+        (root / accounts).read_bytes().decode(),
+        'import { createPhone } from "./phone.mjs";',
+        (root / "src/server/phone.mjs").read_bytes().decode(),
+    ).encode()
     yield BASE + "transcribe.mjs", (root / "src/server/transcribe.mjs").read_bytes()
-    yield ASSETS + "codex-lab.js", (root / "src/client/account-picker.js").read_bytes()
+    # Bundle the offline guide inside the existing client slot.
+    images = []
+    for step in range(1, 8):
+        image = root / f"docs/screenshots/phone-{step}.jpg"
+        images.append("data:image/jpeg;base64," + base64.b64encode(image.read_bytes()).decode())
+    guide = replace_once(
+        (root / "src/client/phone-guide.js").read_bytes().decode(),
+        "/* PHONE_IMAGES */ []", json.dumps(images),
+    )
+    yield ASSETS + "codex-lab.js", guide.encode() + b"\n" + (root / "src/client/account-picker.js").read_bytes()
     yield ASSETS + "codex-dictation.svg", (root / "assets/icon.svg").read_bytes()

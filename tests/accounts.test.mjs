@@ -10,7 +10,7 @@ test("desktop profile selection, isolation and account changes", async (t) => {
   for (const key of ["USERPROFILE", "HOME", "LOCALAPPDATA"])
     process.env[key] = home;
   assert.equal(homedir(), home);
-  const { configure, accountStatus, transcribeDesktop } =
+  const { configure, accountStatus, transcribeDesktop, phone } =
     await import("../src/server/accounts.mjs");
   const local = "desktop-bootstrap";
   const status = async () =>
@@ -78,8 +78,50 @@ test("desktop profile selection, isolation and account changes", async (t) => {
     await assert.rejects(transcribeDesktop("remote", wav));
     await transcribeDesktop(local, wav);
   }
+  const client = {
+    subject: "paired",
+    sessionId: "one",
+    scopes: new Set(["orchestration:operate"]),
+  };
+  const second = { ...client, sessionId: "two" };
+  const native = [{ id: "native", active: true }];
+  await assert.rejects(phone.select(client));
+  await assert.rejects(configure("paired", "phone:" + find("acc2")));
+  await configure(local, "phone:" + find("acc2"));
+  assert.equal((await status()).phone, true);
+  for (const denied of [
+    { ...client, subject: local },
+    { ...client, sessionId: "" },
+    { ...client, scopes: new Set() },
+  ]) {
+    assert.deepEqual(await phone.list(denied, native), native);
+    await assert.rejects(phone.select(denied));
+  }
+  await phone.select(client);
+  const grant = await phone.selected(client);
+  assert.ok(grant);
+  assert.equal(await phone.selected(second), null);
+  assert.deepEqual((await phone.list(client, native)).map(m => m.active), [true, false]);
+  assert.deepEqual((await phone.list(second, native)).map(m => m.active), [false, true]);
+  await assert.rejects(phone.transcribe(second, grant, wav));
+  const pending = phone.transcribe(client, grant, wav);
+  await assert.rejects(phone.transcribe(client, grant, wav));
+  assert.equal(await pending, "ok");
+  phone.clear(client);
+  await assert.rejects(phone.transcribe(client, grant, wav));
+  await phone.select(client);
+  await configure(local, find("acc2"));
+  await assert.rejects(phone.transcribe(client, grant, wav));
+  await configure(local, "phone:" + find("acc2"));
+  assert.equal(await phone.selected(client), null);
+  await phone.select(client);
+  await configure(local, "phone:" + find("acc1"));
+  assert.equal(await phone.selected(client), null);
+  await configure(local, "phone:" + find("acc2"));
+  await phone.select(client);
   await create("acc2", "changed");
+  await assert.rejects(phone.transcribe(client, await phone.selected(client), wav));
   assert.equal((await status()).active, undefined);
   await assert.rejects(transcribeDesktop(local, wav));
-  assert.deepEqual(sent, ["one", "two"]);
+  assert.deepEqual(sent, ["one", "two", "two"]);
 });
