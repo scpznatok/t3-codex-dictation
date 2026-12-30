@@ -1,4 +1,6 @@
+import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -7,10 +9,37 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import upstream
+import build
 from patches import locate, replace_once
 
 
 class CompatibilityTests(unittest.TestCase):
+    def test_indicator_pin_and_resource_selection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relative = Path("compatibility/indicator-0.1.1")
+            folder = root / relative
+            shutil.copytree(build.root / relative, folder)
+            manifest = folder / "compatibility.json"
+            targets = json.loads(manifest.read_bytes())["targets"]
+            clean = next(row for row in targets if row["original"] == build.expected)
+            other = next(row for row in targets if row != clean)
+            resources = []
+            with patch.object(build, "root", root):
+                pairs = build.indicator_pairs(root, resources, other["original"])
+                self.assertEqual(len(pairs), len(targets))
+                self.assertEqual(
+                    {item.rsplit(",", 1)[1] for item in resources},
+                    {"indicator-" + row["resource"] for row in (clean, other)},
+                )
+                delta = folder / (other["resource"] + ".gz")
+                delta.write_bytes(delta.read_bytes()[:-1])
+                with self.assertRaisesRegex(ValueError, "delta mismatch"):
+                    build.indicator_pairs(root, [], other["original"])
+                manifest.write_bytes(manifest.read_bytes() + b" ")
+                with self.assertRaisesRegex(ValueError, "Unexpected Indicator manifest"):
+                    build.indicator_pairs(root, [], other["original"])
+
     def setUp(self):
         self.release = {
             "tag_name": "v0.1.19",

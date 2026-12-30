@@ -17,6 +17,6 @@ The only candidate for signing is the Codex Dictation Windows installer. It cont
 - Choosing a separate sign-in launches the verified Codex CLI and opens the browser for ChatGPT authentication. The CLI stores this session in the local `login` subdirectory
 - Dictation is optional. When you select Codex Dictation and stop recording, the adapter sends the audio and authentication headers to ChatGPT for transcription. The transcript returns to the T3 Code composer. See [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/)
 - The add-on does not operate a separate transcription server or add analytics. T3 Code and Codex may have their own network activity
-- Choose a different transcription provider to stop using the adapter. Uninstall restores the original archive and leaves local session files in place
+- Choose a different transcription provider to stop using the adapter. Uninstall preserves supported Usage Indicator installations and leaves local session files in place
 
 Use the [installation and removal instructions](README.md#update-or-uninstall) and [verification guide](README.md#verify-a-download) before installing a downloaded build.

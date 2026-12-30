@@ -64,7 +64,13 @@ Use the key icon beside the provider to switch accounts. The choice applies acro
 | Remove the add-on | Select another transcription provider first. Quit T3 Code, reopen the installer for the installed patch, then choose **Uninstall** |
 | Update T3 Code | Remove the add-on first. Check that the new desktop build is supported before reinstalling |
 
-For additional T3 Code builds, backup filenames include the desktop version. Uninstall restores the original archive. It leaves local Codex sessions and the saved account choice on disk.
+For additional T3 Code builds, backup filenames include the desktop version. Removing Dictation leaves local Codex sessions and the saved account choice on disk.
+
+### Using T3 Usage Indicator
+
+On T3 Code 0.1.18, use Codex Dictation v1.1.0 and T3 Usage Indicator 0.1.1. The original Dictation v1.0.0 installer predates this support. Install either add-on first. Each setup manages only its own add-on. Removing the last add-on restores the original archive.
+
+Keep both clean backups alongside `server.asar`. Run one installer at a time with T3 Code closed. If Indicator 0.1.0 saved a Dictation archive as its backup, remove Indicator with its own setup and reinstall it using 0.1.1 before changing Dictation. Never rename or exchange the backups.
 
 ## Compatibility
 
@@ -89,7 +95,7 @@ gh attestation verify .\Codex-Dictation-Setup.exe --repo scpznatok/t3-codex-dict
 
 The [Windows workflow](.github/workflows/windows.yml) checks the official T3 Code download against a pinned SHA-256, builds the installer, tests installation and removal, then exercises Voice with simulated accounts. Release builds receive a GitHub attestation. Windows may still display a warning because the installer has no Authenticode signature.
 
-For v1.0.0, the workflow on `main` checks out the original [release commit](https://github.com/scpznatok/t3-codex-dictation/commit/7a44fca31b5b43c8ab8c9fe7747d3d857905a414). Tagged builds use the source at that tag. Compatibility drafts use the workflow commit and the verified upstream installer identified in the draft.
+For v1.0.0, the workflow on `main` checks out the original [release commit](https://github.com/scpznatok/t3-codex-dictation/commit/7a44fca31b5b43c8ab8c9fe7747d3d857905a414). Pushing a version tag such as `v1.1.0` publishes the tagged source as a Windows release after tests and attestation succeed. Scheduled compatibility checks still require manual publication.
 
 ## Build from source
 
@@ -124,6 +130,14 @@ npm run test:smoke
 ```
 
 To test an upgrade, run `.\tests\setup.test.ps1 -PreviousArchive 'C:\path\to\previously-patched\server.asar'`. After editing [the SVG logo](assets/icon.svg), run `npm run icon` with Chromium installed, then rebuild.
+
+The build verifies the pinned [Indicator manifest](compatibility/indicator-0.1.1/compatibility.json) and every compressed delta. Only the clean and current Dictation deltas are embedded. A new Dictation archive hash needs a matching Indicator release before combined installs or updates can proceed.
+
+For combined upgrade and failure tests, supply a trusted Indicator 0.1.1 setup and a supported older Dictation-only archive. The test loads both installers in Windows PowerShell. The optional Chromium check uses simulated usage limits.
+
+```powershell
+powershell -NoProfile -File tests/indicator.test.ps1 -IndicatorSetup $env:INDICATOR_SETUP -PreviousArchive $env:PREVIOUS_DICTATION_ASAR -Smoke
+```
 
 ## Troubleshooting
 

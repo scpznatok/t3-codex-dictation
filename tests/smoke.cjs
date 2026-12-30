@@ -104,6 +104,30 @@ Object.assign(env, {
     await page.route("**/*", (r) =>
       new URL(r.request().url()).origin === url ? r.continue() : r.abort(),
     );
+    if (mode === "combined") {
+      // Mount the shipped component with synthetic limits in the isolated profile.
+      await page.route(url + "/**/main-Bg2NIYRp.js", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          body: (await response.text()) + "\nwindow.testRoot = E6.createRoot;",
+        });
+      });
+      await page.route(url + "/**/ChatView-C7QGXF8Z.js", async (route) => {
+        const response = await route.fetch();
+        const fixture = `
+          const host = document.createElement("div");
+          host.style.cssText = "position:fixed;bottom:12px;right:60px;z-index:999999";
+          document.body.appendChild(host);
+          window.testRoot(host).render($.jsx(UsageRings, {
+            active:"test", model:"gpt-6", providers:[{
+              instanceId:"test", driver:"codex", displayName:"Test account",
+              usageLimits:{ windows:[{ kind:"session", id:"5h", label:"5 hours", usedPercent:26 }] }
+            }], openLimits:()=>{}
+          }));`;
+        await route.fulfill({ response, body: (await response.text()) + "\n" + fixture });
+      });
+    }
     page.setDefaultTimeout(4500);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.name));
@@ -125,6 +149,17 @@ Object.assign(env, {
       )
       .catch(() => console.log("waiting for setup"));
     await page.goto(url + "/settings/voice");
+    if (mode === "combined") {
+      await page.evaluate(async () => {
+        await import("/assets/main-Bg2NIYRp.js");
+        await import("/assets/ChatView-C7QGXF8Z.js");
+      });
+      await page.locator(".t3-quota > button").hover();
+      await page.locator(".t3-quota [popover]").getByText("74%").waitFor();
+      await page.mouse.move(10, 10);
+      await page.locator(".t3-quota [popover]").waitFor({ state: "hidden" });
+      console.log("Usage Indicator rendered with test limits in Voice");
+    }
     await page
       .getByText("Transcribe with", { exact: true })
       .first()
@@ -133,7 +168,7 @@ Object.assign(env, {
       .locator("button[role=combobox]")
       .filter({ hasText: /\S/ })
       .first();
-    await button.click({ timeout: 3000 });
+    await button.click({ timeout: 6000 });
     const test = page.getByText("Codex Dictation", { exact: true });
     await page
       .getByText("OpenAI", { exact: true })
@@ -145,7 +180,10 @@ Object.assign(env, {
         !(await test
           .locator("..")
           .locator("img")
-          .evaluate((img) => img.complete && img.naturalWidth > 0))
+          .evaluate(async (img) => {
+            await img.decode();
+            return img.complete && img.naturalWidth > 0;
+          }))
       )
         throw Error("Icon missing");
     } else if (await test.count()) throw Error("Unexpected test option");

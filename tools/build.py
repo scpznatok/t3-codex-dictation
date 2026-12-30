@@ -1,4 +1,5 @@
 import gzip
+import json
 import os
 import re
 import struct
@@ -12,6 +13,32 @@ APP_SHA = "7f949843f2434a84b143b3c18a49194a20d72a9e9158f119b18f93fc9adce172"
 
 
 EXE_SHA = "9ddc9f4131ede8045868d3e3741e9d4039fbe894c7219f7ea5468bd6e1f03233"
+INDICATOR_SHA = "929a5d04253a2d7ec777250ab8bc9b97c9c4a4feb60505abc3ee127451d8a71b"
+
+
+def indicator_pairs(out: Path, resources: list[str], server: str) -> list[str]:
+    folder = root / "compatibility/indicator-0.1.1"
+    raw = (folder / "compatibility.json").read_bytes()
+    if digest(raw) != INDICATOR_SHA:
+        raise ValueError("Unexpected Indicator manifest")
+    manifest = json.loads(raw)
+    if (manifest["exe"], manifest["app"], manifest["clean"]) != (EXE_SHA, APP_SHA, expected):
+        raise ValueError("Indicator desktop mismatch")
+    pairs = []
+    for row in manifest["targets"]:
+        name = row["resource"]
+        delta = (folder / f"{name}.gz").read_bytes()
+        if digest(delta) != row["delta"]:
+            raise ValueError(f"Indicator delta mismatch: {name}")
+        # Old combinations are detection-only. Never install an older Dictation.
+        if row["original"] in (expected, server):
+            path = out / f"indicator-{name}.gz"
+            path.write_bytes(delta)
+            resources.append(f"/resource:{path},indicator-{name}")
+        pairs.append(
+            f'new IndicatorPair("{row["original"]}", "{row["indicator"]}", "indicator-{name}")'
+        )
+    return pairs
 
 
 def targets():
@@ -60,6 +87,8 @@ def package():
             offline=False, source=folder / "resources/server.asar", checksum=checksum
         )
         server = write_delta(out, name, result, folder)
+        if index == 0:
+            pairs = indicator_pairs(out, resources, server)
         rows.append(
             f'new Target("{version}", "{exe}", "{app}", "{checksum}", "{server}", "{name}")'
         )
@@ -73,6 +102,8 @@ def package():
         f'[assembly: AssemblyVersion("{version}.0")]\n[assembly: AssemblyFileVersion("{version}.0")]\n'
         "static class Payload { public static readonly Target[] Targets = {"
         + ", ".join(rows)
+        + "}; public static readonly IndicatorPair[] Pairs = {"
+        + ", ".join(pairs)
         + "}; }"
     )
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
