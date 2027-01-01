@@ -110,7 +110,7 @@ def phone_backend(source):
         "if(e.payload.modelId===phone.id){yield*phoneCall(()=>phone.select(caller));"
         "return yield*t.models(!1).pipe(mapSpeechError,Y(wJ))}"
         "const result=yield*t.selectModel(e.payload.modelId).pipe(mapSpeechError);"
-        "phone.clear(caller);return yield*wJ(result)",
+        "yield*phoneCall(()=>phone.clear(caller));return yield*wJ(result)",
     )
     source = replace_once(
         source, "let{audio:r,encoding:i,options:a}=n.value;return{text:yield*t.transcribe",

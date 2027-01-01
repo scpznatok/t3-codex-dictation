@@ -1,3 +1,5 @@
+import { createHash as phoneHash } from "node:crypto";
+
 const virtualModel = {
   id: "codex-dictation",
   name: "Codex Dictation (ChatGPT Cloud)",
@@ -14,41 +16,55 @@ const virtualModel = {
 };
 
 // Keep the remote choice out of T3's shared local-model settings.
-export function createPhone(readGrant, upload) {
-  const selections = new Map();
+export function createPhone(read, update, upload) {
   let busy = false;
-  const key = (p) =>
-    p.subject && p.subject !== "desktop-bootstrap" &&
-    typeof p.sessionId === "string" && p.sessionId &&
-    p.scopes?.has("orchestration:operate") ? p.sessionId : null;
+  function key(p, grant) {
+    if (!grant || !p.subject || p.subject === "desktop-bootstrap" ||
+        typeof p.sessionId !== "string" || !p.sessionId ||
+        !p.scopes?.has("orchestration:operate")) return null;
+    // Only reuse a choice across sessions with the same authenticated proof key.
+    const proof = p.proofKeyThumbprint;
+    const identity = typeof proof === "string" && proof
+      ? ["device", proof] : ["session", p.sessionId];
+    return phoneHash("sha256").update(JSON.stringify([grant, ...identity])).digest("hex");
+  }
 
   async function selected(p) {
-    const grant = selections.get(key(p));
-    return grant && grant === (await readGrant()) ? grant : null;
+    const saved = await read();
+    const id = key(p, saved?.phoneGrant);
+    return id && Array.isArray(saved.phoneSelections) && saved.phoneSelections.includes(id)
+      ? saved.phoneGrant : null;
+  }
+
+  function change(p, enabled) {
+    return update((saved) => {
+      const id = key(p, saved?.phoneGrant);
+      if (!id) {
+        if (enabled) throw Error("Phone Dictation unavailable");
+        return;
+      }
+      const ids = new Set(Array.isArray(saved.phoneSelections) ? saved.phoneSelections : []);
+      if (ids.has(id) === enabled) return;
+      if (enabled) {
+        if (ids.size >= 128) throw Error("Phone Dictation unavailable");
+        ids.add(id);
+      } else {
+        ids.delete(id);
+      }
+      return { ...saved, phoneSelections: [...ids] };
+    });
   }
 
   return {
     id: virtualModel.id,
     selected,
-    clear(p) {
-      selections.delete(key(p));
-    },
-    async select(p) {
-      const session = key(p);
-      const grant = session && await readGrant();
-      if (!grant) throw Error("Phone Dictation unavailable");
-      for (const [id, value] of selections) {
-        if (value !== grant) selections.delete(id);
-      }
-      if (!selections.has(session) && selections.size >= 128)
-        throw Error("Phone Dictation unavailable");
-      selections.set(session, grant);
-    },
+    clear: (p) => change(p, false),
+    select: (p) => change(p, true),
     async list(p, models) {
-      const session = key(p);
-      const grant = session && await readGrant();
-      if (!grant) return models;
-      const active = selections.get(session) === grant;
+      const saved = await read();
+      const id = key(p, saved?.phoneGrant);
+      if (!id) return models;
+      const active = Array.isArray(saved.phoneSelections) && saved.phoneSelections.includes(id);
       return [
         { ...virtualModel, active },
         ...(active ? models.map((m) => ({ ...m, active: false })) : models),
@@ -64,10 +80,11 @@ export function createPhone(readGrant, upload) {
       modelUnloadTimeout: "immediately", modelLoadState: "unloaded", gpuDevices: [],
     },
     async transcribe(p, grant, wav, signal) {
-      if (!grant || selections.get(key(p)) !== grant || busy)
+      if (!grant || busy)
         throw Error("Phone Dictation unavailable");
       busy = true;
       try {
+        if (await selected(p) !== grant) throw Error("Phone Dictation unavailable");
         return await upload(wav, signal, grant);
       } finally {
         busy = false;

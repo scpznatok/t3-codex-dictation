@@ -82,7 +82,7 @@ Open T3 Code on your phone. These screenshots show an iPhone. **My PC** stands f
 | Search for **Codex** and tap **Codex Dictation (ChatGPT Cloud)** | Look for **Ready** and your PC name. Open a chat, tap the microphone and speak. Stop recording to start transcription |
 | <img src="docs/screenshots/phone-6.jpg" alt="Search field and Codex Dictation model" width="260"> | <img src="docs/screenshots/phone-7.jpg" alt="Ready on My PC" width="260"> |
 
-The model selection applies only to this session. Select it again after restarting the server, changing accounts or starting a new session.
+The PC remembers Codex Dictation across restarts. It stores a hash of the device key fingerprint or, if unavailable, the session ID in `selection.json`. If the key changes or a session without a device key ends, select Codex Dictation again. Choosing a local model clears the choice for that connection. Switching accounts or disabling Phone Dictation clears all saved choices.
 
 ## Accounts and privacy
 

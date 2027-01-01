@@ -1,6 +1,8 @@
 import { createPhone } from "./phone.mjs";
-let grant;
-export const phone = createPhone(async () => grant, (wav, signal) =>
+let saved;
+export const phone = createPhone(async () => saved, async (change) => {
+  saved = change(saved) ?? saved;
+}, (wav, signal) =>
   transcribeDesktop("fixture", wav, signal));
 
 export async function transcribeDesktop(subject, wav, signal) {
@@ -17,7 +19,7 @@ export async function accountStatus() {
     "codex-dictation": !!active,
     dictationProfiles: JSON.stringify({
       active,
-      phone: !!grant,
+      phone: !!saved?.phoneGrant,
       accounts: [
         { name: "T3 Code (acc1)", id: "first" },
         { name: "Codex CLI", id: "second" },
@@ -41,6 +43,6 @@ export async function configure(_, id) {
   const enabled = id.startsWith("phone:");
   if (enabled) id = id.slice(6);
   if (!["first", "second"].includes(id)) throw Error("Invalid fixture");
-  grant = enabled ? id : undefined;
+  saved = enabled ? { phoneGrant: id } : undefined;
   active = id;
 }

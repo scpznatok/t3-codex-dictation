@@ -130,6 +130,24 @@ export async function accountStatus(subject) {
   };
 }
 
+// Serialize account changes and phone choices so a stale write cannot restore a revoked grant.
+let pendingWrite = Promise.resolve();
+async function updateSelection(change) {
+  const previousWrite = pendingWrite;
+  let release;
+  pendingWrite = new Promise((resolve) => { release = resolve; });
+  try {
+    await previousWrite;
+    const next = change(await json(selection));
+    if (!next) return;
+    const temp = selection + "." + randomUUID();
+    await writeFile(temp, JSON.stringify(next), { flag: "wx", mode: 0o600 });
+    await rename(temp, selection);
+  } finally {
+    release();
+  }
+}
+
 export async function configure(subject, id) {
   if (subject !== "desktop-bootstrap") throw Error("Unavailable");
   if (id?.startsWith("cancel:")) {
@@ -163,15 +181,13 @@ export async function configure(subject, id) {
     if (phoneEnabled) id = id.slice(6);
     const selected = (await profiles()).find((p) => p.id === id);
     if (!selected || uploading) throw Error("Profile changed");
-    const temp = selection + "." + randomUUID();
-    const previous = await json(selection);
-    const same = previous?.id === id && previous.name === selected.name;
-    const phoneGrant = phoneEnabled ? (same && previous.phoneGrant) || randomUUID() : undefined;
-    await writeFile(temp, JSON.stringify({ id, name: selected.name, phoneGrant }), {
-      flag: "wx",
-      mode: 0o600,
+    await updateSelection((previous) => {
+      const next = { id, name: selected.name };
+      if (!phoneEnabled) return next;
+      if (previous?.id === id && previous.name === selected.name && previous.phoneGrant)
+        return previous;
+      return { ...next, phoneGrant: randomUUID() };
     });
-    await rename(temp, selection);
   } catch (error) {
     if (!login?.controller.signal.aborted || error.name !== "AbortError")
       throw error;
@@ -187,7 +203,7 @@ export async function transcribeDesktop(subject, audio, signal) {
   return upload(audio, signal);
 }
 
-export const phone = createPhone(async () => (await json(selection))?.phoneGrant, upload);
+export const phone = createPhone(() => json(selection), updateSelection, upload);
 
 async function upload(audio, signal, grant) {
   if (configuring) throw Error("Unavailable");
